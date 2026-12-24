@@ -10,6 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var aliasMissing = failure{404, "当前代理密钥所属账号没有该模型别名，请核对 GET /v1/models 返回的 id"}
+
 func (g *Resource) resolve(ctx context.Context, x *ProxyRequest) (Model, []byte, error) {
 	var empty Model
 	invalid := failure{400, "模型别名无效或与 X-TokenGo-Model 冲突"}
@@ -75,7 +77,7 @@ func (g *Resource) resolve(ctx context.Context, x *ProxyRequest) (Model, []byte,
 	}
 	m, e := g.route(ctx, ModelSearch{alias})
 	if errors.Is(e, gorm.ErrRecordNotFound) {
-		return empty, nil, failure{404, "模型不存在"}
+		return empty, nil, aliasMissing
 	}
 	if e != nil {
 		return empty, nil, readFailed

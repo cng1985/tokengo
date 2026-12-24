@@ -171,8 +171,11 @@ func (g *Resource) Forward(ctx context.Context, x ProxyRequest) (response.Respon
 	if x.Method == "" {
 		x.Method = "POST"
 	}
+	if !ai.Supported(x.Method, x.Endpoint) {
+		return empty, failure{404, "TokenGo 未匹配到该接口，请检查服务版本及路由清单"}
+	}
 	if !ai.Allowed(domain.From(ctx).APILevel, x.Method, x.Endpoint) {
-		return empty, denied
+		return empty, failure{403, "当前密钥权限不足，请检查项目或管理权限"}
 	}
 	m, key, e := g.resolve(ctx, &x)
 	if e != nil {

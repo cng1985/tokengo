@@ -86,7 +86,7 @@ func (g *Gateway) request(c *gin.Context) {
 	budget, limit := g.cfg.Server.Request, g.cfg.Server.MaxBody
 	if c.FullPath() == "/api/chat" {
 		budget = g.cfg.Server.SSE
-	} else if strings.HasPrefix(c.FullPath(), "/v1/") {
+	} else if c.FullPath() == "/v1" || strings.HasPrefix(c.FullPath(), "/v1/") || clientPaths[c.FullPath()] == c.Request.Method {
 		budget = g.cfg.Server.SSE
 		limit = 16 << 20
 		if strings.EqualFold(c.ContentType(), "multipart/form-data") {
@@ -99,7 +99,7 @@ func (g *Gateway) request(c *gin.Context) {
 	c.Request = c.Request.WithContext(domain.With(ctx, domain.Scope{RequestID: id}))
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	c.Next()
-	slog.Info("http", "request_id", id, "actor", domain.From(c.Request.Context()).ActorID, "route", c.FullPath(), "status", c.Writer.Status(), "elapsed", time.Since(start))
+	slog.Info("http", "method", c.Request.Method, "error_code", c.GetString("error_code"), "request_id", id, "actor", domain.From(c.Request.Context()).ActorID, "route", c.FullPath(), "status", c.Writer.Status(), "elapsed", time.Since(start))
 }
 func (g *Gateway) Routes(r *gin.Engine) {
 	r.Use(g.request)
@@ -160,7 +160,12 @@ func (g *Gateway) Routes(r *gin.Engine) {
 	a.POST("/chat", permit(auth.Invoke), g.chat)
 	a.POST("/models/test", permit(auth.Invoke), g.testModel)
 	g.admin(a)
+	for path, method := range clientPaths {
+		r.Handle(method, path, g.auth(false), permit(auth.Invoke), g.proxy)
+	}
 	v := r.Group("/v1", g.auth(false), permit(auth.Invoke))
+	v.GET("", g.proxy)
+	v.POST("", g.proxy)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		v.Handle(method, "/*path", g.proxy)
 	}

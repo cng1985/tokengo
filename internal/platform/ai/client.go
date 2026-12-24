@@ -24,12 +24,20 @@ type Request struct {
 func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, Rejection, error) {
 	for attempt := 0; ; attempt++ {
 		res, err := sendOnce(ctx, client, x)
-		if err != nil || res.StatusCode != http.StatusBadRequest && res.StatusCode != http.StatusUnprocessableEntity {
+		if err != nil {
+			return res, Rejection{}, err
+		}
+		switch res.StatusCode {
+		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotFound:
+		default:
 			return res, Rejection{}, err
 		}
 		reason := describe(res.Body)
 		res.Body.Close()
 		res.Body = http.NoBody
+		if res.StatusCode == http.StatusNotFound && reason.Code != "model_not_found" {
+			return res, Rejection{Code: "upstream_not_found"}, nil
+		}
 		if attempt != 0 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" || !reason.repair(x.Body) {
 			return res, reason, nil
 		}

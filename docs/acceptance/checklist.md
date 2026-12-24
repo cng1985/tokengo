@@ -39,3 +39,9 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 - 用官方 SDK 对本地模拟上游验证模型发现、文本、图像、音频、嵌入、审核、文件与 Responses 读取。生产验收需另行验证服务商支持范围和权限。
 
 安装 Python openai 包后可运行 `go test -count=1 -tags nomsgpack,sdk ./internal/modules/gateway -run TestPythonSDK`，测试自动启动本地网关和模拟上游。
+
+## 第三方客户端 404
+
+- 使用 TestClientBaseURL 验证标准、缺失或重复版本号、多余斜杠、直接向 /v1 提交 messages 的聊天请求。每次只向标准上游路径发送一次请求。
+- 验证无效会话和未配置别名不访问上游，路径、别名和两类上游 404 携带可关联的请求 ID 与错误码。未知上游正文不可泄漏。
+- 使用 CRLF 版 routes.txt 执行网关与 SDK 测试。普通账号 /api/chat 和外部 /v1/chat/completions 均可调用同一模型，管理端接口继续要求管理员。

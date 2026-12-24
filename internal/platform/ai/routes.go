@@ -7,12 +7,20 @@ import (
 )
 
 //go:embed routes.txt
-var operations string
+var embeddedOperations string
+
+// go:embed preserves checkout line endings. Normalize before building the
+// method/path index, including for Windows builds from a source archive.
+func normalizeOperations(raw string) string {
+	return strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
+}
+
+var operations = normalizeOperations(embeddedOperations)
 
 var segment = regexp.MustCompile(`^[A-Za-z0-9_.:-]+$`)
 var routes = func() map[string][][]string {
 	r := make(map[string][][]string)
-	for _, line := range strings.Split(strings.TrimSpace(operations), "\n") {
+	for _, line := range strings.Split(operations, "\n") {
 		p := strings.Split(line, "/")
 		k := p[0] + p[1]
 		r[k] = append(r[k], p[2:])

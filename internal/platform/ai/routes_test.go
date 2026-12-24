@@ -43,3 +43,13 @@ func TestOperations(t *testing.T) {
 		t.Error("unexpected authority")
 	}
 }
+
+func TestWindowsRouteList(t *testing.T) {
+	const crlf = "GET /models\r\nPOST /chat/completions\r\nPOST /responses\r\n"
+	if normalizeOperations(crlf) != "GET /models\nPOST /chat/completions\nPOST /responses" {
+		t.Fatal("Windows line endings changed route names")
+	}
+	if !Allowed("", "POST", "/chat/completions") || !Allowed("", "GET", "/models") {
+		t.Fatal("ordinary user cannot use chat or discover models")
+	}
+}

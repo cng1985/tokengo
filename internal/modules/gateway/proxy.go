@@ -20,7 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (g *Gateway) list(c *gin.Context) {
+func (g *Gateway) list(c *gin.Context, path string) {
 	out, err := g.Models(c.Request.Context(), ModelSearch{})
 	models := out.Data.Models
 	if err != nil {
@@ -29,7 +29,7 @@ func (g *Gateway) list(c *gin.Context) {
 	}
 	data := make([]gin.H, 0, len(models))
 	for _, m := range models {
-		if path := c.Param("path"); path != "/models" {
+		if path != "/models" {
 			if m.Alias == strings.TrimPrefix(path, "/models/") {
 				c.JSON(200, gin.H{"id": m.Alias, "object": "model", "created": m.CreatedAt.Unix(), "owned_by": m.Provider})
 				return
@@ -38,18 +38,27 @@ func (g *Gateway) list(c *gin.Context) {
 		}
 		data = append(data, gin.H{"id": m.Alias, "object": "model", "created": m.CreatedAt.Unix(), "owned_by": m.Provider})
 	}
-	if c.Param("path") != "/models" {
-		fail(c, 404, "模型不存在")
+	if path != "/models" {
+		missing(c, "alias_not_found", aliasMissing.msg)
 		return
 	}
 	c.JSON(200, gin.H{"object": "list", "data": data})
 }
 func (g *Gateway) proxy(c *gin.Context) {
 	r := c.Request
-	path := c.Param("path")
+	path := clientPath(c)
+	baseOnly := r.URL.Path == "/v1" || r.URL.Path == "/v1/"
+	if baseOnly {
+		switch r.Method {
+		case "GET":
+			path = "/models"
+		case "POST":
+			path = "/chat/completions"
+		}
+	}
 	x := ProxyRequest{Method: r.Method, Endpoint: path, Headers: r.Header, Query: r.URL.RawQuery, Alias: r.Header.Get("X-TokenGo-Model")}
 	if r.Method == "GET" && strings.HasPrefix(path, "/models/") && aliasPattern.MatchString(strings.TrimPrefix(path, "/models/")) {
-		g.list(c)
+		g.list(c, path)
 		return
 	}
 	if r.Method == "GET" && websocket.IsWebSocketUpgrade(r) && ai.SocketPath(path) {
@@ -57,7 +66,7 @@ func (g *Gateway) proxy(c *gin.Context) {
 		return
 	}
 	if !ai.Supported(r.Method, path) {
-		fail(c, 404, "未知的 OpenAI 接口")
+		missing(c, "endpoint_not_found", "TokenGo 未匹配到该接口，请检查请求方法和路径，聊天应使用 POST /v1/chat/completions")
 		return
 	}
 	if !ai.Allowed(domain.From(r.Context()).APILevel, r.Method, path) {
@@ -65,7 +74,7 @@ func (g *Gateway) proxy(c *gin.Context) {
 		return
 	}
 	if r.Method == "GET" && path == "/models" {
-		g.list(c)
+		g.list(c, path)
 		return
 	}
 	if r.ContentLength != 0 {
@@ -100,6 +109,10 @@ func (g *Gateway) proxy(c *gin.Context) {
 			return
 		}
 	}
+	if baseOnly && x.Body["messages"] == nil {
+		fail(c, 400, "请指定完整接口路径，例如 /v1/responses 或 /v1/chat/completions")
+		return
+	}
 	g.relay(c, "api", x)
 }
 func upstreamFailure(c *gin.Context, result ProxyResponse, source, endpoint string) {
@@ -115,7 +128,13 @@ func upstreamFailure(c *gin.Context, result ProxyResponse, source, endpoint stri
 	case 403:
 		msg = "上游拒绝访问，请核对模型权限和服务区域"
 	case 404:
-		msg = "未找到上游模型或接口，请检查模型名和接口类型"
+		reason.Code = "upstream_not_found"
+		msg = "已匹配 TokenGo 模型别名，上游未找到资源。请检查接口类型、模型名或资源 ID"
+		if result.Rejection.Code == "model_not_found" {
+			reason = result.Rejection
+			msg = reason.Hint
+		}
+		c.Set("error_code", reason.Code)
 	case 400, 422:
 		msg = reason.Hint
 		if reason.Param != "" {
@@ -164,6 +183,10 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			fail(c, 504, "上游响应超时")
+			return
+		}
+		if origin == "api" && errors.Is(err, aliasMissing) {
+			missing(c, "alias_not_found", aliasMissing.msg)
 			return
 		}
 		send[ProxyResponse](c)(out, err)
