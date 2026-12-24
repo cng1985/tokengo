@@ -1,94 +1,183 @@
 package gateway
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
-	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
-	"net/http"
-	"os"
-	"strings"
+	"fmt"
+	"log/slog"
 	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/cng1985/tokengo/internal/platform/domain"
 )
 
-type Gateway struct {
-	db        *gorm.DB
-	box       cipher.AEAD
-	providers map[string]string
-	client    *http.Client
+func (r *Repository) audit(ctx context.Context, action, outcome string) {
+	s := domain.From(ctx)
+	e := r.db.WithContext(ctx).Create(&Event{UserID: s.ActorID, RequestID: s.RequestID, Action: action, Outcome: outcome}).Error
+	if e != nil {
+		slog.Error("audit failed", "request_id", s.RequestID, "outcome", outcome, "actor", s.ActorID)
+	}
 }
-
-func random() string         { b := make([]byte, 32); rand.Read(b); return hex.EncodeToString(b) }
-func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
-func New() (*Gateway, error) {
-	if e := os.MkdirAll("data", 0700); e != nil {
-		return nil, e
+func (r *Repository) change(ctx context.Context, action string, op func(*gorm.DB) error) error {
+	s := domain.From(ctx)
+	if s.ActorID == 0 {
+		return errors.New("missing scope")
 	}
-	key, e := os.ReadFile("data/master.key")
-	if errors.Is(e, os.ErrNotExist) {
-		if _, err := os.Stat("data/app.db"); !os.IsNotExist(err) {
-			return nil, errors.New("restore data/master.key before opening database")
-		}
-		key = make([]byte, 32)
-		rand.Read(key)
-		f, err := os.OpenFile("data/master.key", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return nil, err
-		}
-		_, e = f.Write(key)
-		f.Close()
-	}
-	if e != nil {
-		return nil, e
-	}
-	block, e := aes.NewCipher(key)
-	if e != nil {
-		return nil, e
-	}
-	box, e := cipher.NewGCMWithRandomNonce(block)
-	if e != nil {
-		return nil, e
-	}
-	db, e := gorm.Open(sqlite.Open("data/app.db?_busy_timeout=5000&_journal_mode=WAL"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	if e != nil {
-		return nil, e
-	}
-	sql, _ := db.DB()
-	sql.SetMaxOpenConns(1)
-	if e = db.AutoMigrate(&User{}, &Token{}, &Model{}, &Event{}); e != nil {
-		return nil, e
-	}
-	email := strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL")))
-	pw := os.Getenv("ADMIN_PASSWORD")
-	if email != "" || pw != "" {
-		if email == "" || len(pw) < 12 {
-			return nil, errors.New("set ADMIN_EMAIL and ADMIN_PASSWORD (12-72 bytes)")
-		}
-		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-		if err != nil {
-			return nil, err
-		}
-		var u User
-		if err = db.Where("email = ?", email).Attrs(User{Email: email, Password: hash, Admin: true}).FirstOrCreate(&u).Error; err != nil {
-			return nil, err
-		}
-		if !u.Admin {
-			return nil, errors.New("admin email already registered as user")
-		}
-	}
-	return &Gateway{db, box, map[string]string{"OpenAI": "https://api.openai.com/v1", "DeepSeek": "https://api.deepseek.com/v1", "Qwen": "https://dashscope.aliyuncs.com/compatible-mode/v1"}, &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
-}
-func (g *Gateway) change(id uint, action string, op func(*gorm.DB) error) error {
-	return g.db.Transaction(func(tx *gorm.DB) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := op(tx); err != nil {
 			return err
 		}
-		return tx.Create(&Event{UserID: id, Action: action}).Error
+		return tx.Create(&Event{UserID: s.ActorID, RequestID: s.RequestID, Action: action, Outcome: "success"}).Error
+	})
+	if err != nil {
+		r.audit(ctx, action, "rollback")
+	}
+	return err
+}
+func (r *Repository) session(ctx context.Context, raw string, session bool) (User, error) {
+	var u User
+	e := r.db.WithContext(ctx).Table("users").Select("users.*").Joins("JOIN tokens ON tokens.user_id = users.id").Where("tokens.digest=? AND tokens.session=? AND (tokens.expires=0 OR tokens.expires>?) AND users.disabled=?", digest(raw), session, time.Now().Unix(), false).Take(&u).Error
+	return u, e
+}
+func (r *Repository) find(ctx context.Context, email string) (User, error) {
+	var u User
+	e := r.db.WithContext(ctx).Where("email=?", email).First(&u).Error
+	return u, e
+}
+func (r *Repository) signIn(ctx context.Context, u User, raw string, register bool) error {
+	action := "/api/login"
+	if register {
+		action = "/api/register"
+	}
+	s := domain.From(ctx)
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if register {
+			if e := tx.Create(&u).Error; e != nil {
+				return e
+			}
+		}
+		if e := tx.Where("session=? AND expires<=?", true, time.Now().Unix()).Delete(&Token{}).Error; e != nil {
+			return e
+		}
+		if e := tx.Create(&Token{UserID: u.ID, Digest: digest(raw), Session: true, Expires: time.Now().Add(r.cfg.Auth.TTL).Unix()}).Error; e != nil {
+			return e
+		}
+		return tx.Create(&Event{UserID: u.ID, RequestID: s.RequestID, Action: action, Outcome: "success"}).Error
+	})
+	if err != nil {
+		r.audit(ctx, action, "rollback")
+	}
+	return err
+}
+func (r *Repository) models(ctx context.Context) ([]ModelSimple, error) {
+	var ms []Model
+	e := r.db.WithContext(ctx).Omit("secret").Where("user_id=?", domain.From(ctx).ActorID).Order("id").Find(&ms).Error
+	out := make([]ModelSimple, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, modelSimple(m))
+	}
+	return out, e
+}
+func (r *Repository) route(ctx context.Context, x ModelSearch) (Model, error) {
+	var m Model
+	e := r.db.WithContext(ctx).Where("user_id=? AND alias=?", domain.From(ctx).ActorID, x.Alias).First(&m).Error
+	return m, e
+}
+func (r *Repository) profile(ctx context.Context) (ProfileResponse, error) {
+	var u User
+	if e := r.db.WithContext(ctx).Omit("password").Where("id=? AND disabled=?", domain.From(ctx).ActorID, false).First(&u).Error; e != nil {
+		return ProfileResponse{}, e
+	}
+	x := ProfileResponse{User: simple(u), Keys: []TokenSimple{}}
+	var err error
+	if x.Models, err = r.models(ctx); err != nil {
+		return x, err
+	}
+	err = r.db.WithContext(ctx).Model(&Token{}).Where("user_id=? AND session=?", domain.From(ctx).ActorID, false).Order("id").Find(&x.Keys).Error
+	return x, err
+}
+func (r *Repository) accounts(ctx context.Context, x AccountSearch) (AccountListResponse, error) {
+	var out AccountListResponse
+	q := r.db.WithContext(ctx).Model(&User{}).Where("email LIKE ?", "%"+x.Query+"%")
+	if e := q.Count(&out.Total).Error; e != nil {
+		return out, e
+	}
+	if e := q.Order("id desc").Offset((x.Page - 1) * 20).Limit(20).Find(&out.Users).Error; e != nil {
+		return out, e
+	}
+	e := r.db.WithContext(ctx).Model(&Event{}).Order("id desc").Limit(100).Find(&out.Events).Error
+	return out, e
+}
+func (r *Repository) save(ctx context.Context, x ModelRequest) error {
+	uid := domain.From(ctx).ActorID
+	return r.change(ctx, "配置模型 "+x.Alias, func(tx *gorm.DB) error {
+		m := Model{UserID: uid}
+		if x.ID != 0 {
+			if e := tx.Where("user_id=? AND id=?", uid, x.ID).First(&m).Error; e != nil {
+				return e
+			}
+		}
+		if x.Key != "" {
+			m.Secret = r.box.Seal(nil, nil, []byte(x.Key), []byte(x.Provider))
+		} else if m.Provider != x.Provider {
+			return gorm.ErrInvalidData
+		}
+		m.Name = x.Name
+		m.Alias = x.Alias
+		m.Provider = x.Provider
+		if x.ID == 0 {
+			return tx.Create(&m).Error
+		}
+		q := tx.Model(&m).Where("user_id=?", uid).Select("name", "alias", "provider", "secret").Updates(&m)
+		if q.Error != nil {
+			return q.Error
+		}
+		return nil
+	})
+}
+func (r *Repository) remove(ctx context.Context, x DeleteRequest) error {
+	return r.change(ctx, fmt.Sprintf("删除 /api/%s/%d", x.Kind, x.ID), func(tx *gorm.DB) error {
+		q := tx.Where("user_id=? AND id=?", domain.From(ctx).ActorID, x.ID)
+		switch x.Kind {
+		case "keys":
+			q = q.Where("session=?", false).Delete(&Token{})
+		case "models":
+			q = q.Delete(&Model{})
+		default:
+			return gorm.ErrInvalidData
+		}
+		if q.Error != nil {
+			return q.Error
+		}
+		if q.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
+}
+func (r *Repository) status(ctx context.Context, x AccountStatusRequest) error {
+	return r.change(ctx, fmt.Sprintf("账号 #%d 停用=%t", x.ID, *x.Disabled), func(tx *gorm.DB) error {
+		q := tx.Model(&User{}).Where("id=? AND admin=?", x.ID, false).Update("disabled", *x.Disabled)
+		if q.Error != nil {
+			return q.Error
+		}
+		if q.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		if *x.Disabled {
+			return tx.Where("user_id=? AND session=?", x.ID, true).Delete(&Token{}).Error
+		}
+		return nil
+	})
+}
+func (r *Repository) issue(ctx context.Context, raw string) error {
+	return r.change(ctx, "签发密钥 "+raw[:13], func(tx *gorm.DB) error {
+		return tx.Create(&Token{UserID: domain.From(ctx).ActorID, Digest: digest(raw), Label: raw[:13]}).Error
+	})
+}
+func (r *Repository) logout(ctx context.Context, hash string) error {
+	return r.change(ctx, "退出登录", func(tx *gorm.DB) error {
+		return tx.Where("user_id=? AND digest=? AND session=?", domain.From(ctx).ActorID, hash, true).Delete(&Token{}).Error
 	})
 }

@@ -1,17 +1,18 @@
 package gateway
 
 import (
-	"bytes"
 	"encoding/json"
-	"github.com/gin-gonic/gin"
 	"io"
-	"net/http"
+
+	"github.com/gin-gonic/gin"
+
 	"strings"
 )
 
 func (g *Gateway) list(c *gin.Context) {
-	var models []Model
-	if g.db.Where("user_id=?", user(c).ID).Find(&models).Error != nil {
+	out, err := g.Models(c.Request.Context(), ModelSearch{})
+	models := out.Data.Models
+	if err != nil {
 		fail(c, 500, "查询失败")
 		return
 	}
@@ -23,41 +24,17 @@ func (g *Gateway) list(c *gin.Context) {
 }
 func (g *Gateway) proxy(c *gin.Context) {
 	var body map[string]json.RawMessage
-	var alias string
 	raw, err := io.ReadAll(c.Request.Body)
-	if err != nil || json.Unmarshal(raw, &body) != nil || json.Unmarshal(body["model"], &alias) != nil || alias == "" {
+	if err != nil || json.Unmarshal(raw, &body) != nil {
 		fail(c, 400, "请提交包含 model 的 JSON，最大 16 MiB")
 		return
 	}
-	var m Model
-	if g.db.Where("user_id=? AND alias=?", user(c).ID, alias).First(&m).Error != nil {
-		fail(c, 404, "模型不存在")
+	out, err := g.Forward(c.Request.Context(), ProxyRequest{strings.TrimPrefix(c.FullPath(), "/v1"), body})
+	if err != nil {
+		send[ProxyResponse](c)(out, err)
 		return
 	}
-	key, e := g.box.Open(nil, nil, m.Secret, []byte(m.Provider))
-	if e != nil {
-		fail(c, 500, "密钥无法读取")
-		return
-	}
-	body["model"], _ = json.Marshal(m.Name)
-	raw, e = json.Marshal(body)
-	if e != nil {
-		fail(c, 400, "请求无效")
-		return
-	}
-	target := g.providers[m.Provider] + strings.TrimPrefix(c.FullPath(), "/v1")
-	req, e := http.NewRequestWithContext(c.Request.Context(), "POST", target, bytes.NewReader(raw))
-	if e != nil {
-		fail(c, 500, "上游配置错误")
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+string(key))
-	req.Header.Set("Content-Type", "application/json")
-	res, e := g.client.Do(req)
-	if e != nil {
-		fail(c, 502, "无法连接上游服务")
-		return
-	}
+	res := out.Data.Upstream
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
 		status := res.StatusCode

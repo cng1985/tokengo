@@ -1,47 +1,50 @@
 package app
 
 import (
-	"context"
-	"github.com/cng1985/tokengo/internal/modules/gateway"
-	"github.com/gin-gonic/gin"
-	"go.uber.org/fx"
-	"log"
-	"net"
-	"net/http"
+	"fmt"
+	"log/slog"
 	"os"
 	"time"
+
+	"go.uber.org/fx"
+
+	"github.com/cng1985/tokengo/internal/modules/gateway"
+	"github.com/cng1985/tokengo/internal/platform/config"
 )
 
-func Run() {
-	gin.SetMode(gin.ReleaseMode)
-	fx.New(fx.Provide(gateway.New), fx.Invoke(start)).Run()
-}
+var Version = "dev"
+var Commit = "unknown"
+var Built = "local"
 
-func start(l fx.Lifecycle, g *gateway.Gateway) {
-	r := gin.New()
-	r.SetTrustedProxies(nil)
-	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) { c.AbortWithStatus(500) }))
-	g.Routes(r)
-	r.GET("/", func(c *gin.Context) { c.File("web/dist/index.html") })
-	r.GET("/admin/", func(c *gin.Context) { c.File("web-admin/dist/index.html") })
-	r.Static("/assets", "web/dist/assets")
-	r.Static("/admin/assets", "web-admin/dist/assets")
-	addr := os.Getenv("LISTEN_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8080"
+func Run() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("tokengo", Version, Commit, Built)
+		return
 	}
-	s := &http.Server{Handler: r, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, WriteTimeout: 11 * time.Minute}
-	l.Append(fx.Hook{OnStart: func(context.Context) error {
-		ln, e := net.Listen("tcp", addr)
-		if e != nil {
-			return e
+	args := os.Args[1:]
+	reset := len(args) > 0 && args[0] == "--reset-admin"
+	if reset {
+		args = args[1:]
+	}
+	c, e := config.Load(args)
+	if e != nil {
+		slog.Error("configuration failed", "error", e)
+		os.Exit(1)
+	}
+	if reset {
+		if err := gateway.ResetAdmin(c); err != nil {
+			slog.Error("administrator reset failed", "error", err)
+			os.Exit(1)
 		}
-		log.Println("TokenGo", addr)
-		go func() {
-			if err := s.Serve(ln); err != nil && err != http.ErrServerClosed {
-				log.Fatal(err)
-			}
-		}()
-		return nil
-	}, OnStop: s.Shutdown})
+		return
+	}
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(c.Logging.Level))
+	opts := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler = slog.NewJSONHandler(os.Stderr, opts)
+	if c.Logging.Format == "text" {
+		handler = slog.NewTextHandler(os.Stderr, opts)
+	}
+	slog.SetDefault(slog.New(handler).With("version", Version, "commit", Commit))
+	fx.New(fx.Supply(c), fx.StopTimeout(c.Server.Shutdown+5*time.Second), Module).Run()
 }

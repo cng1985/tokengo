@@ -4,7 +4,7 @@ import "time"
 
 type User struct {
 	ID              uint
-	Email           string `gorm:"uniqueIndex"`
+	Email           string `gorm:"size:254;uniqueIndex"`
 	Password        []byte `json:"-"`
 	Admin, Disabled bool
 	CreatedAt       time.Time
@@ -12,7 +12,7 @@ type User struct {
 type Token struct {
 	ID        uint
 	UserID    uint   `gorm:"index"`
-	Digest    string `gorm:"uniqueIndex" json:"-"`
+	Digest    string `gorm:"size:64;uniqueIndex" json:"-"`
 	Session   bool
 	Label     string
 	Expires   int64
@@ -21,12 +21,14 @@ type Token struct {
 type Model struct {
 	ID             uint
 	UserID         uint   `gorm:"uniqueIndex:route"`
-	Alias          string `gorm:"uniqueIndex:route"`
+	Alias          string `gorm:"size:100;uniqueIndex:route"`
 	Provider, Name string
 	Secret         []byte `json:"-"`
 	CreatedAt      time.Time
 }
 type Event struct {
+	RequestID string `gorm:"size:64;index" json:"-"`
+	Outcome   string `json:"-"`
 	ID        uint
 	UserID    uint
 	Action    string

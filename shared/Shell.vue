@@ -19,23 +19,10 @@ const register = ref(false),
   me = ref(),
   error = ref(""),
   busy = ref(false);
-async function api(path, body, method = body ? "POST" : "GET") {
-  const res = await fetch("/api/" + path, {
-    method,
-    headers: {
-      Authorization: "Bearer " + (sessionStorage.getItem(store) || ""),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  if (res.status === 401) {
-    sessionStorage.removeItem(store);
-    me.value = null;
-  }
-  const data = await res.json();
-  if (!res.ok) throw Error(data.error.message);
-  return data;
-}
+import { client } from "./api.js";
+const api = client(store, () => {
+  me.value = null;
+});
 async function refresh() {
   const data = await api("me");
   if (props.admin && !data.user.Admin) throw Error("需要管理员权限");
@@ -168,8 +155,9 @@ onMounted(() => {
   <template v-else>
     <header>
       <div class="logo"><Layers /> TokenGo</div>
-      <span>{{ me.user.Email }}</span
-      ><button @click="run(logout)"><LogOut />退出</button>
+      <span>{{ me.user.Email }}</span><button @click="run(logout)">
+        <LogOut />退出
+      </button>
     </header>
     <main>
       <p v-if="error" role="alert">{{ error }}</p>

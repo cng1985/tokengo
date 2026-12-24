@@ -1,0 +1,25 @@
+server:
+  host: 127.0.0.1
+  port: 8080
+  read_header_timeout: 5s
+  idle_timeout: 60s
+  shutdown_timeout: 30s
+  request_timeout: 30s
+  sse_timeout: 15m
+  max_header_bytes: 1048576
+  max_body_bytes: 2097152
+  trusted_proxies: []
+auth:
+  enabled: true
+  session_ttl: 24h
+logging:
+  format: json
+  level: info
+database:
+  driver: sqlite
+  sqlite:
+    path: app.db
+  pool:
+    max_open_conns: 1
+    max_idle_conns: 1
+    conn_max_lifetime_seconds: 0

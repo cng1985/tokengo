@@ -1,0 +1,6 @@
+digraph G { graph [rankdir=TB,pad=0.35,ranksep=0.45,bgcolor="#f7faff",dpi=160]; node [shape=box,style="rounded,filled",color="#6087de",fillcolor="white",fontname="Noto Sans CJK SC",margin="0.25,0.14"]; edge [color="#436ac1",fontname="Noto Sans CJK SC"];
+"web 用户端" -> "Gin / Fx"; "web-admin 管理端" -> "Gin / Fx"; "OpenAI SDK" -> "Gin / Fx";
+"Gin / Fx" -> "认证、权限、请求标识" -> "Controller" -> "Resource" -> "Repository" -> "go-common / GORM" -> "SQLite";
+"Resource" -> "供应商 HTTPS";
+"Repository" -> "事务内审计";
+}

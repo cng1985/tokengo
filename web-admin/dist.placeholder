@@ -1,0 +1,1 @@
+Run node scripts/build-frontend.mjs all before building the server.

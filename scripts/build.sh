@@ -1,8 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-for site in web web-admin; do
- npm --prefix "$site" ci --no-audit --no-fund
- npm --prefix "$site" run build
-done
-CGO_ENABLED=1 go build -tags nomsgpack -o tokengo ./cmd/server
+node scripts/build-frontend.mjs all
+pkg=github.com/cng1985/tokengo/internal/app
+CGO_ENABLED=0 go build -tags nomsgpack -ldflags "-X $pkg.Version=${VERSION:-dev} -X $pkg.Commit=$(git rev-parse --short HEAD) -X $pkg.Built=$(date -u +%FT%TZ)" -o tokengo ./cmd/server

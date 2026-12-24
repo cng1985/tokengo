@@ -1,5 +1,6 @@
 <script setup>
 import {
+  ElForm,
   ElTable,
   ElTableColumn,
   ElPagination,
@@ -48,7 +49,7 @@ onMounted(() =>
     </button>
   </nav>
   <article v-if="data && !audit">
-    <form
+    <el-form
       class="row"
       @submit.prevent="
         page = 1;
@@ -60,7 +61,7 @@ onMounted(() =>
         type="primary"
         >查询</el-button
       >
-    </form>
+    </el-form>
     <el-table :data="data.users"
       ><el-table-column prop="ID" label="ID" width="75" /><el-table-column
         prop="Email"

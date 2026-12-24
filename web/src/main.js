@@ -1,6 +1,8 @@
-import { createApp } from "vue";
-import Shell from "../../shared/Shell.vue";
+import { createApp, h } from "vue";
+import { RouterView } from "vue-router";
+import router from "./router/index.js";
 import Dashboard from "./Dashboard.vue";
-createApp(Shell, { admin: import.meta.env.BASE_URL === "/admin/" })
+createApp({ render: () => h(RouterView) })
+  .use(router)
   .component("Dashboard", Dashboard)
   .mount("#app");

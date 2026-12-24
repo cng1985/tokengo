@@ -1,0 +1,21 @@
+# TokenGo 1.1 验收记录
+
+依据《Go 项目结构与开发标准规范》3.22 第 24 节。2026-12-24，Codex 执行。以 6404f25 为兼容基线。此记录不代表产品方批准。
+
+|条款|状态和证据|
+|---|---|
+|A01–03|平台拆出 config、database、auth、domain、ai、server、response。gateway 按账户、模型接入和代理调用组织，Controller、Resource、Repository 分层。公开业务动作使用类型化入参及泛型响应。Repository 内部私有方法保留实体与错误。原管理列表把用户与日志同时返回，按 A22 继续适配原包体。|
+|A04–06|注册、会话、变更、审计在同一连接事务处理。TestAuditRollback 用 SQLite 触发器拒绝成功审计，验证账号、会话、停用状态回滚。TestGateway 覆盖跨账户读写隔离、会话与代理密钥隔离。无跨库原子写入。|
+|A07–08|使用显式写入字段，覆盖 Disabled=false、别名唯一、受保护 ID。管理查询 ID 倒序，每页 20，审计 100。历史 API 数字 ID 和全量个人模型列表保留，未做大规模负载验收。|
+|A09–10|配置覆盖、无效参数、独立数据库配置测试通过。使用 go-common v0.4.0。旧 SQLite 副本迁移后保留 3 个用户、1 个模型、2 条凭证、14 条事件，旧管理员可登录。scripts/tests/database.py 以 postgres:16-alpine 与 mysql:8.4 临时容器完成迁移、重启验证、账户权限及模型与密钥增删。SQL Server 未实测，不宣称四库验收通过。|
+|A11|TestNavigation 验证 SPA 深链接、保留路由、错误方法和缺失资源。/health/live、/health/ready 和 /healthz 实测。浏览器验证两端注册登录、编辑、删除、撤销、启停和审计；OpenAI Node SDK 验证列表、404 和撤销后的 401。真实上游受网络策略限制。|
+|A12|Linux amd64、Linux arm64、Windows amd64 交叉编译。Linux amd64 实测解压、校验、五项操作、重复启停及退出码。未在目标 Windows、ARM64 或 systemd 主机运行，CMD、PowerShell 入口待对应主机验收。|
+|A13|独立发布包停机后归档配置和数据，恢复到独立目录，撤掉引导管理员变量后通过原账号登录和浏览器回归。未演练生产 systemd 升级失败回切。没有异步任务队列。|
+|A14–15|未引入缓存、队列或额外业务。商品样板仅作参考，TokenGo 不实现商品业务。事务与调用样板分别见 TestAuditRollback 和 TestGateway。|
+|A16–18|后台路由只在授权组注册，角色从服务端账户获取，每次请求重新读取。普通账号被拒、管理员可操作、撤权后旧会话立即被拒。相同账号状态动作的成功、拒绝和回滚事件均可用 request_id 查询。具体商品审核场景不适用。|
+|A19|管理列表只提供可逆启停，禁止物理删除用户或日志，不适用批量删除。|
+|A20–21|依据 §1.1 内部重构例外，保留旧页面及流程。补齐需求和图形设计源，未取得初版开发前的评审批准记录，待产品方评审。|
+|A22|保留 /api、/v1、/healthz、原字段、状态码和认证方式。新增健康探针和请求标识。未引入替代版本或修改客户端分页协议。|
+
+## 复验
+在仓库根目录执行脚本 scripts/build.sh，再运行 go test -race -count=1 -tags nomsgpack ./...、go vet -tags nomsgpack ./... 和 go mod verify。竞态测试需要本机 C 工具链。TestGateway 使用本地模拟供应商检查流式首包、认证替换、错误脱敏、向量响应和重启后的 16 路并发。测试数据只写入独立临时目录。

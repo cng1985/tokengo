@@ -4,21 +4,30 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/cng1985/tokengo/internal/platform/config"
 )
 
 func TestGateway(t *testing.T) {
-	t.Chdir(t.TempDir())
+	dir, _ := filepath.Abs("../../../configs")
+	isolate(t)
 	t.Setenv("ADMIN_EMAIL", "boss@example.com")
 	t.Setenv("ADMIN_PASSWORD", "temporary-for-test")
-	g, e := New()
+	cfg, e := config.Load([]string{"--config-dir", dir})
+	if e != nil {
+		t.Fatal(e)
+	}
+	g, e := New(cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -136,7 +145,7 @@ func TestGateway(t *testing.T) {
 	if err := sql.Close(); err != nil {
 		t.Fatal(err)
 	}
-	restarted, err := New()
+	restarted, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
