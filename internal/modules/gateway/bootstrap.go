@@ -8,20 +8,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"net/mail"
+	"net/http"
+	"os"
 	"path/filepath"
+	"time"
 
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"github.com/cng1985/tokengo/internal/modules/gateway/migrations"
 	"github.com/cng1985/tokengo/internal/platform/config"
 	"github.com/cng1985/tokengo/internal/platform/database"
-
-	"net/http"
-	"os"
-	"strings"
-	"time"
 )
 
 type Gateway struct{ *Resource }
@@ -100,23 +96,8 @@ func New(cfg *config.Settings) (*Gateway, error) {
 	if e = migrations.Apply(db.WithContext(ctx), &User{}, &Token{}, &Model{}, &Event{}); e != nil {
 		return nil, e
 	}
-	email := strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL")))
-	pw := os.Getenv("ADMIN_PASSWORD")
-	if email != "" || pw != "" {
-		if addr, err := mail.ParseAddress(email); err != nil || addr.Address != email || len(email) > 254 || len(pw) < 12 || len(pw) > 72 {
-			return nil, errors.New("set ADMIN_EMAIL and ADMIN_PASSWORD (12-72 bytes)")
-		}
-		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-		if err != nil {
-			return nil, err
-		}
-		var u User
-		if err = db.Where("email = ?", email).Attrs(User{Email: email, Password: hash, Admin: true}).FirstOrCreate(&u).Error; err != nil {
-			return nil, err
-		}
-		if !u.Admin {
-			return nil, errors.New("admin email already registered as user")
-		}
+	if e = initializeAdmin(db.WithContext(ctx), cfg.Data); e != nil {
+		return nil, e
 	}
 	success = true
 	repo := &Repository{cfg: cfg, db: db, box: box}

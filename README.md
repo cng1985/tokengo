@@ -10,13 +10,16 @@
 ./scripts/build.sh
 go test -tags nomsgpack ./...
 go vet -tags nomsgpack ./...
-read -rp '管理员邮箱: ' ADMIN_EMAIL
-read -rsp '初始密码（12–72 字节）: ' ADMIN_PASSWORD
-export ADMIN_EMAIL ADMIN_PASSWORD
 ./tokengo
 ```
 
-管理员仅在邮箱尚未注册时创建，已有用户不会自动提升权限。初始化成功后可在下次启动前执行 `unset ADMIN_EMAIL ADMIN_PASSWORD`。如果不设置这两个变量，仍可使用普通用户功能。没有默认管理员密码。请在开放注册前完成管理员初始化。
+### 首次登录管理端
+
+打开 `/admin/`，默认用户名为 `admin`。未配置管理员且数据库中没有管理员时，程序首次启动会生成随机密码，写入 `data/password.txt`。文件中只有一行密码。自定义数据目录时以 `--data-dir` 或 `APP_DATA_DIR` 指定的目录为准，默认 systemd 安装路径为 `/var/lib/tokengo/password.txt`。
+
+- 请将初始密码保存到密码管理器，确认能登录后删除明文文件。请勿上传、分享或把该文件打包进备份。Linux 文件权限为 0600，Windows 请限制数据目录的访问权限。
+- 账号存在后重启不会重置密码，删除文件也不会重新生成。修改文件不能更改登录密码。若数据库没有管理员但同名文件已存在，先核实数据库与数据目录是否配套，再将旧文件安全移走并重启。
+- 已有邮箱管理员继续用原邮箱登录，不会自动新增 admin。若部署时显式提供 ADMIN_PASSWORD（12–72 字节），使用该初始密码且不生成文件。可同时提供 ADMIN_EMAIL 自定义管理员邮箱。已有同名普通用户不会被提升为管理员。
 
 默认监听 127.0.0.1:8080，可用 LISTEN_ADDR 修改。存活与就绪检查为 GET /health/live 和 GET /health/ready，兼容 /healthz。可用 `node scripts/build-frontend.mjs web` 或 `node scripts/build-frontend.mjs web-admin` 独立构建。静态文件内嵌，更新前端后需重新编译并重启 Go 服务。后端开发可执行 `go run -tags nomsgpack ./cmd/server`。
 
@@ -57,7 +60,7 @@ ai.example.com {
 
 - 先读 configs/application.yaml，按需叠加 application-dev.yaml 或 application-pro.yaml。定位参数 --base-dir、--config-dir、--data-dir、--profile 优先于 APP_BASE_DIR、APP_CONFIG_DIR、APP_DATA_DIR、APP_PROFILE。相对目录按 base-dir 解析。APP_SERVER_PORT 和 APP_SERVER_HOST 可覆盖 LISTEN_ADDR。可信代理环境变量 APP_SERVER_TRUSTED_PROXIES 使用 JSON 数组。
 - SQLite 默认文件 data/app.db。独立配置由 GITGO_DB_CONFIG 选择 configs/ 内带 database 根键的 YAML，整段替换。切库须单独迁移，GITGO_DB_DRIVER 改写独立文件驱动时必须同时提供 GITGO_DB_DSN。网络数据库凭证只通过受控环境注入。已验证 SQLite、PostgreSQL 16 和 MySQL 8.4 的核心流程。启动 Docker 后可用 `python3 scripts/tests/database.py postgres` 或 `python3 scripts/tests/database.py mysql` 在独立的临时容器中复验。
-- 管理员密码重置需先停服，在原配置和数据目录安全注入 ADMIN_EMAIL 及新 ADMIN_PASSWORD 后执行 `./tokengo --reset-admin`，成功后撤掉变量再启动。仅对已有管理员生效，同时撤销其会话和所有代理密钥。
+- 管理员密码重置需先停服，在原配置和数据目录安全注入新 ADMIN_PASSWORD（默认账号 admin 无需指定邮箱，其他管理员另设 ADMIN_EMAIL）后执行 `./tokengo --reset-admin`，成功后撤掉变量再启动。仅对已有管理员生效，同时撤销其会话和所有代理密钥。重置不会改写初始密码文件，请删除已失效的明文文件。
 - 构建发布包可运行 `node scripts/build-frontend.mjs all` 再运行 `node scripts/package.mjs 1.1.0 linux/amd64,linux/arm64,windows/amd64`。Windows 下可调用 scripts/build-platforms.cmd。发布前核对代码版本，以干净工作区构建。release/ 中的压缩包按平台分开，解压后在 Linux 上执行 `sha256sum -c SHA256SUMS`，通过可信渠道单独验证压缩包来源。
 - Linux 发布目录执行 `sh tokengo.sh` 查看用法。支持 start、stop、restart、status、logs。独立运行需 flock 和 /proc，日志写入 logs/tokengo.log，建议 logrotate 每日轮转、保留 14 天。systemd 主机可由 root 在独立解压目录运行 `sh install-linux.sh`，默认安装到 /opt/tokengo，数据在 /var/lib/tokengo，环境变量文件 /etc/tokengo.env 应限制为 root 可读。非默认端口请传 READY_URL。升级前关闭独立进程并备份，不允许多个实例同时迁移。
 - 恢复目标建议 RPO 24 小时、RTO 1 小时，须按实际数据量验证。每日停写关库，打包 configs/ 和 data/，校验摘要后分离保护密钥和数据库，异地加密保留 30 天。升级失败时停止服务，恢复匹配的程序、Unit（安装器保存 .previous）、配置、数据库和主密钥，执行 systemctl daemon-reload，再启动并验证就绪、登录、模型和密钥。不可直接用旧程序连接已变更的数据库。

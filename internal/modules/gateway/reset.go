@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -16,10 +15,10 @@ import (
 
 // ResetAdmin is an offline operator command, never registered as an HTTP route.
 func ResetAdmin(c *config.Settings) error {
-	email := strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL")))
+	email := adminLogin()
 	secret := os.Getenv("ADMIN_PASSWORD")
-	if email == "" || len(secret) < 12 || len(secret) > 72 {
-		return errors.New("provide ADMIN_EMAIL and ADMIN_PASSWORD (12–72 bytes)")
+	if len(secret) < 12 || len(secret) > 72 {
+		return errors.New("provide ADMIN_PASSWORD (12–72 bytes)")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(secret), bcrypt.DefaultCost)
 	if err != nil {

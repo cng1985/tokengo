@@ -88,16 +88,16 @@ onMounted(() =>
         run(load);
       "
     >
-      <el-input v-model="q" placeholder="搜索用户邮箱" clearable /><el-button
-        native-type="submit"
-        type="primary"
-        >查询</el-button
-      >
+      <el-input
+        v-model="q"
+        placeholder="搜索用户名或邮箱"
+        clearable
+      /><el-button native-type="submit" type="primary">查询</el-button>
     </el-form>
     <el-table :data="data.users"
       ><el-table-column prop="ID" label="ID" width="75" /><el-table-column
         prop="Email"
-        label="邮箱"
+        label="账号"
         min-width="200"
       /><el-table-column label="角色"
         ><template #default="{ row }">{{

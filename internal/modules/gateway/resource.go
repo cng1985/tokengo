@@ -39,7 +39,7 @@ func (g *Resource) SignIn(ctx context.Context, x AccountRequest) (response.Respo
 		return empty, failure{400, "密码长度应为 8–72 字节"}
 	}
 	email := strings.ToLower(strings.TrimSpace(x.Email))
-	if a, e := mail.ParseAddress(email); e != nil || a.Address != email || len(email) > 254 {
+	if a, e := mail.ParseAddress(email); (x.Register || email != defaultAdmin) && (e != nil || a.Address != email || len(email) > 254) {
 		return empty, failure{400, "邮箱格式错误"}
 	}
 	var u User
@@ -52,7 +52,7 @@ func (g *Resource) SignIn(ctx context.Context, x AccountRequest) (response.Respo
 	} else {
 		var e error
 		u, e = g.find(ctx, email)
-		if e != nil || bcrypt.CompareHashAndPassword(u.Password, []byte(x.Password)) != nil || u.Disabled || x.Admin && !u.Admin {
+		if e != nil || bcrypt.CompareHashAndPassword(u.Password, []byte(x.Password)) != nil || u.Disabled || (x.Admin || email == defaultAdmin) && !u.Admin {
 			return empty, failure{401, "账号或密码有误，或无访问权限"}
 		}
 	}

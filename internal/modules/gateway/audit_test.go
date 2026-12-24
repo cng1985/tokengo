@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -56,9 +57,9 @@ func TestAuditRollback(t *testing.T) {
 	inject()
 	body := `{"email":"test@example.com","password":"private-password"}`
 	assertion(post("/api/register", body, 409), "rollback")
-	for _, table := range []string{"users", "tokens"} {
+	for table, expected := range map[string]int64{"users": 1, "tokens": 0} {
 		var n int64
-		if g.db.Table(table).Count(&n).Error != nil || n != 0 {
+		if g.db.Table(table).Count(&n).Error != nil || n != expected {
 			t.Fatal("partial registration")
 		}
 	}
@@ -71,24 +72,30 @@ func TestAuditRollback(t *testing.T) {
 		t.Fatal("bad response")
 	}
 	token = x.Token
+	var actor User
+	if err := g.db.Where("email = ?", "test@example.com").First(&actor).Error; err != nil {
+		t.Fatal(err)
+	}
 	assertion(post("/api/admin/users/1", `{"Disabled":true}`, 403), "denied")
-	if e := g.db.Model(&User{}).Where("id=1").Update("admin", true).Error; e != nil {
+	if e := g.db.Model(&actor).Update("admin", true).Error; e != nil {
 		t.Fatal(e)
 	}
-	if e := g.db.Create(&User{Email: "peer@example.com"}).Error; e != nil {
+	peer := User{Email: "peer@example.com"}
+	if e := g.db.Create(&peer).Error; e != nil {
 		t.Fatal(e)
 	}
-	assertion(post("/api/admin/users/2", `{"Disabled":false}`, 200), "success")
+	target := fmt.Sprintf("/api/admin/users/%d", peer.ID)
+	assertion(post(target, `{"Disabled":false}`, 200), "success")
 	inject()
-	assertion(post("/api/admin/users/2", `{"Disabled":true}`, 409), "rollback")
+	assertion(post(target, `{"Disabled":true}`, 409), "rollback")
 	var u User
-	if g.db.First(&u, 2).Error != nil || u.Disabled {
+	if g.db.First(&u, peer.ID).Error != nil || u.Disabled {
 		t.Fatal("status survived rollback")
 	}
-	if e := g.db.Model(&User{}).Where("id=1").Update("admin", false).Error; e != nil {
+	if e := g.db.Model(&actor).Update("admin", false).Error; e != nil {
 		t.Fatal(e)
 	}
-	assertion(post("/api/admin/users/2", `{"Disabled":true}`, 403), "denied")
+	assertion(post(target, `{"Disabled":true}`, 403), "denied")
 }
 
 // Never run destructive fixture tests against deployment databases.

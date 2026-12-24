@@ -2,6 +2,7 @@
 import { ref, provide, onMounted } from "vue";
 import {
   Mail,
+  UserRound,
   LockKeyhole,
   Eye,
   EyeOff,
@@ -13,7 +14,7 @@ import "./style.css";
 const props = defineProps({ admin: Boolean });
 const store = props.admin ? "admin-session" : "user-session";
 const register = ref(false),
-  email = ref(""),
+  email = ref(props.admin ? "admin" : ""),
   password = ref(""),
   show = ref(false),
   me = ref(),
@@ -101,14 +102,14 @@ onMounted(() => {
           </button>
         </nav>
         <label
-          >邮箱地址
+          >{{ admin ? "管理员账号" : "邮箱地址" }}
           <div class="field">
-            <Mail /><input
+            <UserRound v-if="admin" /><Mail v-else /><input
               v-model.trim="email"
               required
-              type="email"
-              autocomplete="email"
-              placeholder="请输入邮箱地址"
+              :type="admin ? 'text' : 'email'"
+              :autocomplete="admin ? 'username' : 'email'"
+              :placeholder="admin ? '请输入用户名或邮箱' : '请输入邮箱地址'"
             /></div
         ></label>
         <label
