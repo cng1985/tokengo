@@ -45,3 +45,8 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 - 使用 TestClientBaseURL 验证标准、缺失或重复版本号、多余斜杠、直接向 /v1 提交 messages 的聊天请求。每次只向标准上游路径发送一次请求。
 - 验证无效会话和未配置别名不访问上游，路径、别名和两类上游 404 携带可关联的请求 ID 与错误码。未知上游正文不可泄漏。
 - 使用 CRLF 版 routes.txt 执行网关与 SDK 测试。普通账号 /api/chat 和外部 /v1/chat/completions 均可调用同一模型，管理端接口继续要求管理员。
+
+## 第三方推理强度兼容
+
+- 运行 TestReasoningEffort。检查首次原样发送，明确 400 拒绝后仅移除 reasoning_effort，保留工具、消息、流式设置和输出上限。成功后检查响应头、SSE 结束标志和单次用量。
+- 验证支持该参数、错误归属不明、内容过滤、必填参数、422、429 和 Responses 均不重试。第二次被拒后停止。

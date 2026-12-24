@@ -75,7 +75,25 @@ func describe(r io.Reader) Rejection {
 		if strings.Contains(msg, "only") && strings.Contains(msg, "stream") && strings.Contains(msg, "true") {
 			fallback.replacement = "omit"
 		}
-	case "temperature", "top_p", "frequency_penalty", "presence_penalty", "logprobs", "top_logprobs", "stop", "seed", "n", "reasoning_effort", "reasoning", "thinking", "parallel_tool_calls", "verbosity", "store", "stream", "metadata", "service_tier":
+	case "reasoning_effort":
+		fallback.Hint = "请在第三方高级设置中取消此参数，使用模型默认值"
+		// A mention in free-form text alone can be quoted client input.
+		switch code {
+		case "", "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "unknown_parameter":
+			explicit := p.Param == param
+			if p.Param == "" {
+				for _, prefix := range []string{"unsupported parameter: ", "unsupported value: ", "invalid value for ", "unrecognized request argument supplied: "} {
+					if strings.HasPrefix(msg, prefix+"'reasoning_effort'") || strings.HasPrefix(msg, prefix+`"reasoning_effort"`) {
+						explicit = true
+						break
+					}
+				}
+			}
+			if explicit {
+				fallback.replacement = "omit"
+			}
+		}
+	case "temperature", "top_p", "frequency_penalty", "presence_penalty", "logprobs", "top_logprobs", "stop", "seed", "n", "reasoning", "thinking", "parallel_tool_calls", "verbosity", "store", "stream", "metadata", "service_tier":
 		fallback.Hint = "请在第三方高级设置中取消此参数，使用模型默认值"
 	case "tools", "tool_choice", "functions", "function_call":
 		fallback.Hint = "请检查工具定义和模型的工具调用能力，或关闭工具后重试"
@@ -100,7 +118,7 @@ func describe(r io.Reader) Rejection {
 	return fallback
 }
 
-// Only repair an explicitly rejected option when the request semantics are preserved.
+// Apply only the specific compatibility adjustment selected by describe.
 func (p Rejection) repair(body map[string]json.RawMessage) bool {
 	value, ok := body[p.Param]
 	if !ok {
@@ -108,8 +126,10 @@ func (p Rejection) repair(body map[string]json.RawMessage) bool {
 	}
 	switch p.replacement {
 	case "omit":
-		if v, exists := body["stream"]; exists && !bytes.Equal(bytes.TrimSpace(v), []byte("false")) {
-			return false
+		if p.Param == "stream_options" {
+			if v, exists := body["stream"]; exists && !bytes.Equal(bytes.TrimSpace(v), []byte("false")) {
+				return false
+			}
 		}
 	case "max_tokens", "max_completion_tokens":
 		if _, exists := body[p.replacement]; exists {

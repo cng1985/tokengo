@@ -21,11 +21,18 @@ type Request struct {
 	Body                     map[string]json.RawMessage
 }
 
+const OmittedHeader = "X-TokenGo-Omitted-Parameter"
+
 func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, Rejection, error) {
+	var omitted string
 	for attempt := 0; ; attempt++ {
 		res, err := sendOnce(ctx, client, x)
 		if err != nil {
 			return res, Rejection{}, err
+		}
+		res.Header.Del(OmittedHeader)
+		if omitted != "" {
+			res.Header.Set(OmittedHeader, omitted)
 		}
 		switch res.StatusCode {
 		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotFound:
@@ -40,6 +47,9 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		}
 		if attempt != 0 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" || !reason.repair(x.Body) {
 			return res, reason, nil
+		}
+		if reason.replacement == "omit" {
+			omitted = reason.Param
 		}
 	}
 }
