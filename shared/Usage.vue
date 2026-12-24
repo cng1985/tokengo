@@ -1,8 +1,21 @@
 <script setup>
-import { ref, inject, watch } from "vue";
+import { ref, inject, watch, computed } from "vue";
 import { RefreshCw, BarChart3 } from "lucide-vue-next";
-const props = defineProps({ admin: Boolean });
+const props = defineProps({ admin: Boolean, initialKey: Object });
 const { api } = inject("app");
+const selected = ref(props.initialKey ?? null);
+const view = ref(selected.value ? "key" : "model");
+const byKey = computed(() => view.value === "key" && !selected.value);
+function switchView(next, item = null) {
+  view.value = next;
+  selected.value = item;
+  page.value = 1;
+}
+function keyName(row) {
+  return row.key_id === "0"
+    ? "历史未归属"
+    : `#${row.key_id} · ${row.key_label}…`;
+}
 const days = ref(7),
   page = ref(1),
   data = ref(null),
@@ -23,7 +36,12 @@ async function load() {
         "usage?days=" +
         days.value +
         "&page=" +
-        page.value,
+        page.value +
+        (byKey.value
+          ? "&group=key"
+          : selected.value
+            ? "&key_id=" + selected.value.key_id
+            : ""),
     );
     if (id === serial) data.value = res;
   } catch (e) {
@@ -32,7 +50,7 @@ async function load() {
     if (id === serial) loading.value = false;
   }
 }
-watch([days, page], load, { immediate: true });
+watch([days, page, view, selected], load, { immediate: true });
 </script>
 <template>
   <article class="usage">
@@ -47,6 +65,22 @@ watch([days, page], load, { immediate: true });
         ><button @click="load" :disabled="loading"><RefreshCw />刷新</button>
       </div>
     </div>
+    <div class="views" aria-label="统计维度" role="group">
+      <button :aria-pressed="view === 'model'" @click="switchView('model')">
+        按模型
+      </button>
+      <button :aria-pressed="view === 'key'" @click="switchView('key')">
+        按密钥
+      </button>
+    </div>
+    <div v-if="selected" class="row detail">
+      <b>{{ keyName(selected) }} · 模型明细</b>
+      <button @click="switchView('key')">返回密钥汇总</button>
+    </div>
+    <small v-else-if="byKey"
+      >仅统计代理 API
+      调用，含已撤销密钥的历史用量。点击密钥查看模型明细。</small
+    >
     <p v-if="loading">正在读取用量…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else-if="data">
@@ -68,12 +102,20 @@ watch([days, page], load, { immediate: true });
         未返回用量 {{ num(data.summary.missing) }} 次（含部分失败请求）
       </p>
       <div v-if="data.rows.length" class="grid">
-        <slot :rows="data.rows" :labels="labels"
+        <slot
+          :rows="data.rows"
+          :labels="labels"
+          :by-key="byKey"
+          :key-name="keyName"
+          :open-key="(row) => switchView('key', row)"
           ><table>
             <thead>
               <tr>
-                <th>模型别名</th>
-                <th>来源</th>
+                <th v-if="byKey">代理密钥</th>
+                <template v-else
+                  ><th>模型别名</th>
+                  <th>来源</th></template
+                >
                 <th>请求</th>
                 <th>失败</th>
                 <th>未报告</th>
@@ -84,10 +126,17 @@ watch([days, page], load, { immediate: true });
             </thead>
             <tbody>
               <tr v-for="(r, i) in data.rows" :key="i">
-                <td>
-                  {{ r.alias }}<small>{{ r.provider }}</small>
+                <td v-if="byKey">
+                  <button class="key-link" @click="switchView('key', r)">
+                    {{ keyName(r) }}
+                  </button>
                 </td>
-                <td>{{ labels[r.origin] }}</td>
+                <template v-else
+                  ><td>
+                    {{ r.alias }}<small>{{ r.provider }}</small>
+                  </td>
+                  <td>{{ labels[r.origin] }}</td></template
+                >
                 <td
                   v-for="k in [
                     'requests',
@@ -121,6 +170,35 @@ watch([days, page], load, { immediate: true });
   </article>
 </template>
 <style scoped>
+.views {
+  display: inline-flex;
+  padding: 4px;
+  margin: 16px 0 6px;
+  background: #f1f5fd;
+  border-radius: 10px;
+}
+.views button,
+.key-link {
+  background: transparent;
+  color: #53658c;
+  border: 0;
+  padding: 7px 16px;
+}
+.views button[aria-pressed="true"] {
+  background: white;
+  color: #1c59eb;
+  box-shadow: 0 1px 4px #18326a1a;
+}
+.key-link {
+  color: #1c59eb;
+  padding: 4px 0;
+}
+.key-link:hover {
+  text-decoration: underline;
+}
+.detail {
+  margin-top: 12px;
+}
 .usage b,
 .filters {
   display: flex;

@@ -62,3 +62,8 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 - 检查桌面和移动浏览器的三个页签、数量、搜索、默认编码、编辑、添加连接、对话与测试。使用模拟上游验证指定连接，分别检查 SQLite、MySQL、PostgreSQL。
 
 - [ ] Trae 函数工具请求依次收到输出上限和默认推理冲突的 400 后，保留工具与流式参数，以 max_completion_tokens 和 reasoning_effort=none 成功返回。已传 none 的相同冲突不重复发送。
+
+## 代理密钥用量
+- [x] 两把密钥独立统计，点击进入模型明细，用户间隔离，管理员可查。
+- [x] 1.5.1 升级后历史 API 单列。重试两次的流式请求仅计一次，撤销密钥后重启仍可查。
+- [x] 用户端和管理端验证周期切换与返回汇总，分页覆盖 21 组。

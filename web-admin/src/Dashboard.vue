@@ -54,15 +54,26 @@ onMounted(() =>
     <button :class="{ on: tab === 3 }" @click="tab = 3">请求调试</button>
   </nav>
   <Debug v-if="tab === 3" :target="target" />
-  <Usage v-if="tab === 2" admin v-slot="{ rows, labels }">
+  <Usage
+    v-if="tab === 2"
+    admin
+    v-slot="{ rows, labels, byKey, keyName, openKey }"
+  >
     <el-table :data="rows">
       <el-table-column prop="user_id" label="用户 ID" width="88" />
-      <el-table-column label="模型别名" min-width="160"
+      <el-table-column v-if="byKey" label="代理密钥" min-width="220">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openKey(row)">{{
+            keyName(row)
+          }}</el-button>
+        </template>
+      </el-table-column>
+      <el-table-column v-else label="模型别名" min-width="160"
         ><template #default="{ row }"
           >{{ row.alias }} · {{ row.provider }}</template
         ></el-table-column
       >
-      <el-table-column label="来源" width="94"
+      <el-table-column v-if="!byKey" label="来源" width="94"
         ><template #default="{ row }">{{
           labels[row.origin]
         }}</template></el-table-column

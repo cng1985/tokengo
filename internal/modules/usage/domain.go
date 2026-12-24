@@ -12,10 +12,14 @@ type UsageRequest struct {
 }
 type UsageSearch struct {
 	Days, Page int
+	Group      string
+	KeyID      *uint
 	Global     bool
 }
 type UsageSimple struct {
 	UserID     uint   `json:"user_id,string"`
+	KeyID      uint   `json:"key_id,string"`
+	KeyLabel   string `json:"key_label"`
 	ModelAlias string `json:"alias"`
 	Provider   string `json:"provider"`
 	Origin     string `json:"origin"`

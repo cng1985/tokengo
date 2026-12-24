@@ -25,3 +25,6 @@ GET /api/admin/debug 查询，POST /api/admin/debug 开启或关闭。复用会�
 
 ## 函数工具与默认推理强度冲突
 仅当 Chat Completions 携带函数工具，且上游 400 明确指出默认推理与函数工具冲突并要求设置 reasoning_effort 为 none 时，允许补写或改为字符串 none。保留工具、消息、流式设置和输出上限，支持先改名 max_tokens 再修正推理强度。沿用总计四次尝试限制。已改为 none 后不得再来回切换。调试记录保留每次请求，按一次逻辑调用计量。
+
+## 代理密钥用量
+版本 4 在 calls 增加 key_id 和 key_label，默认 0 和空字符串。认证时取代理密钥 ID 与已有截断标签，写入请求上下文，HTTP 和 WebSocket 共用计量入口。group=key 按用户和密钥汇总，key_id 筛选对应密钥的模型明细，0 代表历史未归属。保持默认模型汇总兼容。

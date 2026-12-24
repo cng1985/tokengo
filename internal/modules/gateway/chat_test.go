@@ -165,6 +165,41 @@ func TestChatAndUsage(t *testing.T) {
 	if stats("/api/usage?days=1", a).Summary.TotalTokens != 27 {
 		t.Fatal("range filter")
 	}
+	call("/api/usage?group=bad", a, "", 400)
+	call("/api/usage?key_id=-1", a, "", 400)
+	var project TokenResponse
+	json.Unmarshal([]byte(call("/api/keys", a, `{"scope":"project"}`, 200)), &project)
+	call("/v1/chat/completions", project.Key, `{"model":"chat","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true}}`, 200)
+	call("/v1/chat/completions", project.Key, body, 200)
+	call("/v1/embeddings", tok.Key, `{"model":"chat","input":"hi"}`, 200)
+	const grouped = "/api/usage?group=key&days=0"
+	for _, u := range []usage.UsageResponse{stats(grouped, a), stats("/api/admin/usage?group=key&days=0", admin)} {
+		if len(u.Rows) != 2 || u.Summary.Requests != 4 || u.Summary.TotalTokens != 27 || u.Rows[0].KeyID == 0 || u.Rows[0].KeyLabel != project.Key[:13] || u.Rows[0].TotalTokens != 17 || u.Rows[1].KeyLabel != tok.Key[:13] || u.Rows[1].TotalTokens != 10 {
+			t.Fatalf("wrong key breakdown: %+v", u)
+		}
+	}
+	if u := stats("/api/usage?group=key&days=1", a); u.Summary.TotalTokens != 20 {
+		t.Fatal("wrong key range")
+	}
+	keyID := strconv.Itoa(int(stats(grouped, a).Rows[0].KeyID))
+	detail := "/api/usage?days=0&key_id=" + keyID
+	if stats(detail, b).Summary.Requests != 0 || stats(grouped, b).Summary.Requests != 0 {
+		t.Fatal("key stats leak")
+	}
+	req := httptest.NewRequest("DELETE", "/api/keys/"+keyID, nil)
+	req.Header.Set("Authorization", "Bearer "+a)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	call("/v1/chat/completions", project.Key, body, 401)
+	if u := stats(detail, a); len(u.Rows) != 1 || u.Rows[0].ModelAlias != "chat" || u.Summary.InputTokens != 12 || u.Summary.OutputTokens != 5 || u.Summary.Requests != 2 {
+		t.Fatalf("revoked key history: %+v", u)
+	}
+	if strings.Contains(call(grouped, a, "", 200), project.Key) {
+		t.Fatal("raw key exposed")
+	}
 }
 
 func TestUsagePagination(t *testing.T) {
@@ -172,7 +207,7 @@ func TestUsagePagination(t *testing.T) {
 	stats := usage.New(g.db)
 	for i := 0; i < 21; i++ {
 		id := strconv.Itoa(i)
-		ctx := domain.With(context.Background(), domain.Scope{RequestID: id, ActorID: 1})
+		ctx := domain.With(context.Background(), domain.Scope{RequestID: id, ActorID: 1, KeyID: uint(i)})
 		x := usage.UsageRequest{Alias: "test-" + id, Provider: "OpenAI", Origin: "api", Counts: &usage.Counts{Input: 1, Total: 1}}
 		if _, e := stats.Record(ctx, x); e != nil {
 			t.Fatal(e)
@@ -185,10 +220,12 @@ func TestUsagePagination(t *testing.T) {
 	if _, e := stats.Search(ctx, usage.UsageSearch{Global: true, Page: 1}); e != usage.ErrDenied {
 		t.Fatal("global stats not protected")
 	}
-	for p := 1; p <= 2; p++ {
-		out, e := stats.Search(ctx, usage.UsageSearch{Page: p})
-		if e != nil || out.Data.Summary.TotalTokens != 21 || out.Data.More != (p == 1) || len(out.Data.Rows) != map[int]int{1: 20, 2: 1}[p] {
-			t.Fatalf("invalid page %d: %+v %v", p, out, e)
+	for _, group := range []string{"", "key"} {
+		for p := 1; p <= 2; p++ {
+			out, e := stats.Search(ctx, usage.UsageSearch{Page: p, Group: group})
+			if e != nil || out.Data.Summary.TotalTokens != 21 || out.Data.More != (p == 1) || len(out.Data.Rows) != map[int]int{1: 20, 2: 1}[p] {
+				t.Fatalf("invalid page %d: %+v %v", p, out, e)
+			}
 		}
 	}
 }

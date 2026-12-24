@@ -60,6 +60,7 @@ func (g *Gateway) auth(session bool) gin.HandlerFunc {
 		scope.ActorID = u.ID
 		scope.Admin = u.Admin
 		if !session {
+			scope.KeyID, scope.KeyLabel = u.KeyID, u.KeyLabel
 			switch {
 			case strings.HasPrefix(raw, "sk-tg-p-"):
 				scope.APILevel = "project"

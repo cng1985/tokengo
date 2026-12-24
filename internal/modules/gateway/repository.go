@@ -35,9 +35,16 @@ func (r *Repository) change(ctx context.Context, action string, op func(*gorm.DB
 	}
 	return err
 }
-func (r *Repository) session(ctx context.Context, raw string, session bool) (User, error) {
-	var u User
-	e := r.db.WithContext(ctx).Table("users").Select("users.*").Joins("JOIN tokens ON tokens.user_id = users.id").Where("tokens.digest=? AND tokens.session=? AND (tokens.expires=0 OR tokens.expires>?) AND users.disabled=?", digest(raw), session, time.Now().Unix(), false).Take(&u).Error
+
+type identity struct {
+	ID, KeyID uint
+	Admin     bool
+	KeyLabel  string
+}
+
+func (r *Repository) session(ctx context.Context, raw string, session bool) (identity, error) {
+	var u identity
+	e := r.db.WithContext(ctx).Table("users").Select("users.id, users.admin, tokens.id AS key_id, tokens.label AS key_label").Joins("JOIN tokens ON tokens.user_id = users.id").Where("tokens.digest=? AND tokens.session=? AND (tokens.expires=0 OR tokens.expires>?) AND users.disabled=?", digest(raw), session, time.Now().Unix(), false).Take(&u).Error
 	return u, e
 }
 func (r *Repository) find(ctx context.Context, email string) (User, error) {

@@ -22,6 +22,11 @@ function openChat(alias) {
   chat.value.select(alias);
   tab.value = 3;
 }
+const usageKey = ref(null);
+function viewUsage(k) {
+  usageKey.value = { key_id: String(k.ID), key_label: k.Label };
+  tab.value = 4;
+}
 const tab = ref(0),
   key = ref(""),
   copied = ref(""),
@@ -95,6 +100,7 @@ print(response.choices[0].message.content)`,
       ]"
       :class="{ on: tab === i }"
       @click="
+        usageKey = null;
         tab = i;
         error = '';
       "
@@ -122,7 +128,7 @@ print(response.choices[0].message.content)`,
       默认创建推理密钥，可调用你的全部模型。文件、批处理和实时连接等功能需要项目密钥。
     </p>
     <button :disabled="busy" @click="issue('project')">创建项目密钥</button>
-    <div class="line" v-for="k in me.keys">
+    <div class="line" v-for="k in me.keys" :key="k.ID">
       <b
         >{{
           k.Label.startsWith("sk-tg-p-")
@@ -131,8 +137,9 @@ print(response.choices[0].message.content)`,
               ? "管理"
               : "推理"
         }}
-        · {{ k.Label }}…</b
+        · #{{ k.ID }} · {{ k.Label }}…</b
       ><span>{{ new Date(k.CreatedAt).toLocaleString() }}</span
+      ><button @click="viewUsage(k)">查看用量</button
       ><button @click="remove('keys', k.ID)">撤销</button>
     </div>
   </article>
@@ -152,7 +159,7 @@ print(response.choices[0].message.content)`,
     :models="me.models"
     @configure="tab = 0"
   />
-  <Usage v-if="tab === 4" />
+  <Usage v-if="tab === 4" :initial-key="usageKey" />
   <Probe v-if="probe" :model="probe" @close="probe = null" @chat="openChat" />
   <div class="overlay" v-if="key">
     <article role="dialog">

@@ -4,6 +4,8 @@ import "context"
 
 type Scope struct {
 	APILevel  string
+	KeyID     uint
+	KeyLabel  string
 	ActorID   uint
 	RequestID string
 	Admin     bool

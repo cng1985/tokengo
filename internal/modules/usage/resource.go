@@ -32,6 +32,9 @@ func (r Resource) Search(ctx context.Context, x UsageSearch) (response.Response[
 	if !auth.Allowed(ctx, auth.Self) || x.Global && !auth.Allowed(ctx, auth.ReadUsage) {
 		return empty, ErrDenied
 	}
+	if x.Group != "" && x.Group != "key" {
+		return empty, ErrRange
+	}
 	if x.Page < 1 || x.Page > 1000000 || x.Days != 0 && x.Days != 1 && x.Days != 7 && x.Days != 30 {
 		return empty, ErrRange
 	}

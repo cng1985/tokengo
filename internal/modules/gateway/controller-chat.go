@@ -22,12 +22,22 @@ func (g *Gateway) stats(global bool) gin.HandlerFunc {
 			fail(c, 400, "统计参数错误")
 			return
 		}
-		out, err := usage.New(g.db).Search(c.Request.Context(), usage.UsageSearch{Global: global, Days: days, Page: page})
+		search := usage.UsageSearch{Global: global, Days: days, Page: page, Group: c.Query("group")}
+		if raw, present := c.GetQuery("key_id"); present {
+			id, err := strconv.ParseUint(raw, 10, 63)
+			if err != nil {
+				fail(c, 400, "无效的密钥编号")
+				return
+			}
+			keyID := uint(id)
+			search.KeyID = &keyID
+		}
+		out, err := usage.New(g.db).Search(c.Request.Context(), search)
 		switch {
 		case errors.Is(err, usage.ErrDenied):
 			fail(c, 403, "无访问权限")
 		case errors.Is(err, usage.ErrRange):
-			fail(c, 400, "无效的统计周期或页码")
+			fail(c, 400, "无效的统计周期、分组或页码")
 		case err != nil:
 			fail(c, 500, "读取统计失败")
 		default:

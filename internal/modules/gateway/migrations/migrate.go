@@ -36,5 +36,7 @@ func apply(db *gorm.DB, version int, entities ...any) error {
 	})
 }
 
+func KeyUsage(db *gorm.DB) error { return apply(db, 4, &usage.Call{}) }
+
 // Catalog adds reusable credentials before converting legacy records.
 func Catalog(db *gorm.DB, entities ...any) error { return apply(db, 3, entities...) }

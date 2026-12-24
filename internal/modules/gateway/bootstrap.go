@@ -93,6 +93,9 @@ func New(cfg *config.Settings) (*Gateway, error) {
 	if e = repo.migrateCatalog(ctx); e != nil {
 		return nil, e
 	}
+	if e = migrations.KeyUsage(db.WithContext(ctx)); e != nil {
+		return nil, e
+	}
 	if e = initializeAdmin(db.WithContext(ctx), cfg.Data); e != nil {
 		return nil, e
 	}
