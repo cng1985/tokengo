@@ -218,7 +218,12 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 		raw, e := io.ReadAll(io.LimitReader(res.Body, 2<<20))
 		obs.Feed(raw)
 		obs.Finish()
-		if e != nil || obs.Failed || !validProbe(x.Endpoint, raw) {
+		if x.Body["tools"] != nil {
+			if e != nil || obs.Failed || !validToolProbe(x.Endpoint, raw) {
+				fail(c, 502, "未收到有效的函数调用，请检查模型是否支持指定工具和参数")
+				return
+			}
+		} else if e != nil || obs.Failed || !validProbe(x.Endpoint, raw) {
 			fail(c, 502, "上游未返回有效结果，请检查所选接口与模型")
 			return
 		}

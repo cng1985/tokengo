@@ -75,6 +75,8 @@ func (g *Gateway) testModel(c *gin.Context) {
 	case "", "chat":
 		endpoint = "/chat/completions"
 		b["messages"] = json.RawMessage(`[{"role":"user","content":"Reply only OK"}]`)
+	case "tools", "responses_tools":
+		endpoint = toolProbe(x.Mode, b)
 	case "embeddings":
 		endpoint = "/embeddings"
 		b["input"] = json.RawMessage(`"OK"`)

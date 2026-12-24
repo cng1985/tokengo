@@ -33,6 +33,7 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	if x.Trace != nil {
 		original = x.Trace.parameters(x, true)
 	}
+	adaptFunctionTools(x.Endpoint, x.Body)
 	// An upstream may validate one field per 400. Both token-limit names
 	// share a single correction to prevent oscillation between names.
 	var omitted []string

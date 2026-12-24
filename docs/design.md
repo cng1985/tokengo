@@ -28,3 +28,6 @@ GET /api/admin/debug 查询，POST /api/admin/debug 开启或关闭。复用会�
 
 ## 代理密钥用量
 版本 4 在 calls 增加 key_id 和 key_label，默认 0 和空字符串。认证时取代理密钥 ID 与已有截断标签，写入请求上下文，HTTP 和 WebSocket 共用计量入口。group=key 按用户和密钥汇总，key_id 筛选对应密钥的模型明细，0 代表历史未归属。保持默认模型汇总兼容。
+
+## 函数工具调用
+在 ai.Send 捕获原请求后、首次发送前，仅为 Chat 和 Responses 适配明确的 function 工具及具名 tool_choice 的嵌套或扁平格式。保留原生、扩展和歧义字段。响应和 SSE 原样转发。探测用固定函数 tokengo_probe，验证调用标识、名称及 JSON 参数，不运行模型产生的代码。

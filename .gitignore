@@ -7,3 +7,4 @@ dist/
 /logs/
 /run/
 password.txt
+__pycache__/

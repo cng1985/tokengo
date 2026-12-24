@@ -105,6 +105,45 @@ ai.example.com {
 
 工程范围、验收证据与未完成项见 [文档索引](docs/README.md)。
 
+## 函数工具调用
+
+1.7.0 支持在「模型配置 → 供应商模型 → 测试连接」选择「函数工具 · Chat Completions」或「函数工具 · Responses」。测试要求上游返回指定函数的调用 ID、名称和参数，普通文本不算通过。测试可能产生费用，计入配置测试用量。某些模型只支持自动选择工具，可能无法通过指定函数测试。
+
+Trae 等客户端继续使用原来的 Base URL、模型别名和代理密钥。客户端负责提供并执行自定义函数，TokenGo 转发工具定义、调用和结果。服务商和模型须支持所选接口及工具类型。Chat 的 `tools` 使用嵌套的 `function`，Responses 的函数名和参数定义在工具顶层。对明确混用这两种标准格式的函数定义和具名 `tool_choice`，代理按当前接口转换。不会自动切换接口、替换消息格式或执行外部命令。
+
+以下示例用 OpenAI Python SDK 在客户端运行一个固定的查询函数。将环境变量 TOKENGO_BASE_URL 设为包含 /v1 的代理地址，TOKENGO_KEY 设为代理密钥，TOKENGO_MODEL 设为模型别名。
+
+```python
+import json
+import os
+from openai import OpenAI
+
+client = OpenAI(base_url=os.environ["TOKENGO_BASE_URL"], api_key=os.environ["TOKENGO_KEY"])
+model = os.environ["TOKENGO_MODEL"]
+messages = [{"role": "user", "content": "查询商品 A 的库存"}]
+tools = [{"type": "function", "function": {
+    "name": "stock",
+    "parameters": {"type": "object", "properties": {"sku": {"type": "string"}},
+                   "required": ["sku"], "additionalProperties": False},
+}}]
+chat = client.chat.completions.create
+msg = chat(model=model, messages=messages, tools=tools,
+           tool_choice={"type": "function", "function": {"name": "stock"}}).choices[0].message
+if not msg.tool_calls:
+    raise RuntimeError("模型未返回工具调用")
+messages.append(msg)
+for call in msg.tool_calls:
+    if call.type != "function" or call.function.name != "stock":
+        raise ValueError("未知工具")
+    args = json.loads(call.function.arguments)
+    if args != {"sku": "A"}:
+        raise ValueError("商品参数无效")
+    messages.append({"role": "tool", "tool_call_id": call.id, "content": '{"stock":12}'})
+print(chat(model=model, messages=messages, tools=tools, tool_choice="none").choices[0].message.content)
+```
+
+Chat 流式调用时，按 choice 和 tool_call 的 index 分别拼接 arguments，完成后再解析 JSON。并行调用需要逐一回传结果。Responses 接口用 `function_call_output` 回传对应的 `call_id` 和 `output`，按上游要求携带 `previous_response_id` 或完整上下文。每轮请求单独计量，同一请求的自动重试只计一次。
+
 ## AI 对话、配置测试与 Token 统计
 
 1. 在用户控制台的「供应商模型」页点击指定行的「测试连接」，选择聊天、Responses 或向量，再点击「开始测试」。服务端使用当前账号已保存的配置向对应供应商发出一次小请求，最长等待 20 秒，可能产生费用。测试成功仅代表本次接口返回了有效内容。上游 401 请更新密钥，403 请核对访问权限和区域，429 请检查额度和频率。
@@ -120,7 +159,7 @@ ai.example.com {
 |接口|参数与行为|
 |---|---|
 |POST /api/chat|model 为别名，messages 为用户和助手文本消息，流式返回|
-|POST /api/models/test|model 为别名，mode 可取 chat、responses 或 embeddings，成功返回 latency_ms 和可选 usage|
+|POST /api/models/test|model 为别名，mode 可取 chat、responses、embeddings、tools 或 responses_tools，成功返回 latency_ms 和可选 usage|
 |GET /api/usage|days 取 1、7、30、0，默认 7，0 表示全部。page 从 1 开始，每页 20 组，summary 是整个周期的合计|
 |GET /api/admin/usage|相同参数，仅管理员可读|
 

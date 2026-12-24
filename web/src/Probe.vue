@@ -47,10 +47,15 @@ async function test() {
       >
         <option value="chat">聊天 · Chat Completions</option>
         <option value="responses">响应 · Responses</option>
+        <option value="tools">函数工具 · Chat Completions</option>
+        <option value="responses_tools">函数工具 · Responses</option>
         <option value="embeddings">向量 · Embeddings</option>
       </select></label
     >
-    <p>将向服务商发送一次简短请求，可能产生少量费用。</p>
+    <p v-if="mode.endsWith('tools')">
+      要求模型调用测试函数，检查调用 ID、函数名和参数。不会执行外部工具。
+    </p>
+    <p>将向服务商发送简短请求，可能产生少量费用。</p>
     <p v-if="result" role="status" class="success">
       测试通过 · {{ result.latency_ms }} ms ·
       {{ result.usage ? result.usage.total + " Tokens" : "未返回用量" }}

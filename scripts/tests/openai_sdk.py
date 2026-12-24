@@ -3,6 +3,7 @@
 import sys
 import httpx
 import openai
+from function_tools import exercise_tools
 
 url = sys.argv[1]
 h = httpx.Client(base_url=url + "/api/", trust_env=False)
@@ -47,3 +48,7 @@ assert c.files.create(file=("test.txt", b"abc"), purpose="assistants").id == "fi
 assert c.files.content("file-1").content == b"abc"
 assert c.files.delete("file-1").deleted
 print(openai.__version__, "14 checks passed")
+
+
+exercise_tools(c, "chat")
+print("Chat parallel calls, streaming, Responses and tool outputs passed")
