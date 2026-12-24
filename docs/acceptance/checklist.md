@@ -27,3 +27,6 @@
 
 ## 1.2.1 管理员首次登录
 TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随机密码、权限、自定义目录、注册限制、重启、旧账号兼容、密码重置及文件冲突回滚。Linux 浏览器使用临时数据目录完成首次登录、重启登录、删除文件后重启登录，确认静态路由不可访问密码文件、服务日志无初始密码。Windows 仅交叉编译，目录权限需在部署主机核对。
+
+## 1.2.2 第三方请求错误兼容
+保留 /v1 错误的原 HTTP 状态及 error.message、error.type。400/422 增加安全的错误码，识别参数时附加 error.param。TestThirdPartyBadRequest 验证输出上限改名、非流式选项、冲突和二次拒绝停止、流式语义保护、未知正文脱敏、上下文长度、请求标识与去重。OpenAI Node.js SDK 通过本地模拟服务验证成功、400 及统计。未接触用户真实服务或重放用户请求。

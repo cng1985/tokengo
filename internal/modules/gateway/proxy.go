@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -37,31 +38,44 @@ func (g *Gateway) proxy(c *gin.Context) {
 	}
 	g.relay(c, "api", ProxyRequest{strings.TrimPrefix(c.FullPath(), "/v1"), body})
 }
-func upstreamFailure(c *gin.Context, status int, source string) {
+func upstreamFailure(c *gin.Context, result ProxyResponse, source, endpoint string) {
+	status := result.Upstream.StatusCode
 	if status < 400 || status > 599 {
 		status = 502
 	}
-	msg := "上游请求失败，请检查模型、密钥、额度和请求参数"
-	if source != "api" {
-		switch status {
-		case 401:
-			msg = "上游密钥无效，请重新填写 API Key"
-		case 403:
-			msg = "上游拒绝访问，请核对模型权限和服务区域"
-		case 404:
-			msg = "未找到上游模型或接口，请检查模型名和接口类型"
-		case 400, 422:
-			msg = "上游不接受此请求，请检查模型是否支持所选接口与参数"
-		case 429:
-			msg = "上游限流或额度不足，请检查账户额度或稍后重试"
-		default:
-			msg = "上游服务异常，请稍后重试"
+	reason := result.Rejection
+	msg := "上游服务异常，请稍后重试"
+	switch status {
+	case 401:
+		msg = "上游密钥无效，请重新填写 API Key"
+	case 403:
+		msg = "上游拒绝访问，请核对模型权限和服务区域"
+	case 404:
+		msg = "未找到上游模型或接口，请检查模型名和接口类型"
+	case 400, 422:
+		msg = reason.Hint
+		if reason.Param != "" {
+			msg = "参数 " + reason.Param + "：" + msg
 		}
-		msg += "（上游 HTTP " + strconv.Itoa(status) + "）"
-		// An upstream 401 must not invalidate the user's web session.
-		status = 502
+	case 429:
+		msg = "上游限流或额度不足，请检查账户额度或稍后重试"
 	}
-	fail(c, status, msg)
+	id := domain.From(c.Request.Context()).RequestID
+	slog.Warn("upstream rejected request", "request_id", id, "provider", result.Provider, "endpoint", endpoint, "status", status, "code", reason.Code, "param", reason.Param)
+	msg += "（" + result.Provider + " " + endpoint + "，上游 HTTP " + strconv.Itoa(status) + "，请求 ID " + id + "）"
+	if source != "api" {
+		// An upstream 401 must not invalidate the user's web session.
+		fail(c, 502, msg)
+		return
+	}
+	details := gin.H{"message": msg, "type": http.StatusText(status)}
+	if reason.Code != "" {
+		details["code"] = reason.Code
+	}
+	if reason.Param != "" {
+		details["param"] = reason.Param
+	}
+	c.AbortWithStatusJSON(status, gin.H{"error": details})
 }
 func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 	start := time.Now()
@@ -94,7 +108,7 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 	res := out.Data.Upstream
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		upstreamFailure(c, res.StatusCode, origin)
+		upstreamFailure(c, out.Data, origin, x.Endpoint)
 		return
 	}
 	if origin == "test" {

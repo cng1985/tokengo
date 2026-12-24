@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+
+	"github.com/cng1985/tokengo/internal/platform/ai"
 )
 
 type AccountRequest struct {
@@ -81,6 +83,7 @@ type ProxyRequest struct {
 	Body     map[string]json.RawMessage
 }
 type ProxyResponse struct {
+	Rejection       ai.Rejection   `json:"-"`
 	Provider, Alias string         `json:"-"`
 	Upstream        *http.Response `json:"-"`
 }

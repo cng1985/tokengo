@@ -15,7 +15,21 @@ type Request struct {
 	Body                     map[string]json.RawMessage
 }
 
-func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, error) {
+func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, Rejection, error) {
+	for attempt := 0; ; attempt++ {
+		res, err := sendOnce(ctx, client, x)
+		if err != nil || res.StatusCode != http.StatusBadRequest && res.StatusCode != http.StatusUnprocessableEntity {
+			return res, Rejection{}, err
+		}
+		reason := describe(res.Body)
+		res.Body.Close()
+		res.Body = http.NoBody
+		if attempt != 0 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" || !reason.repair(x.Body) {
+			return res, reason, nil
+		}
+	}
+}
+func sendOnce(ctx context.Context, client *http.Client, x Request) (*http.Response, error) {
 	switch x.Endpoint {
 	case "/chat/completions", "/responses", "/embeddings":
 	default:

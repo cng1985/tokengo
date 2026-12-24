@@ -1,0 +1,128 @@
+package ai
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"strings"
+)
+
+// Rejection contains only local messages and known protocol field names.
+// Upstream messages may quote credentials, tool arguments or prompt text.
+type Rejection struct {
+	Code, Param, Hint string
+	replacement       string
+}
+
+type problem struct {
+	Code    string
+	Param   string
+	Message string
+}
+
+func describe(r io.Reader) Rejection {
+	var payload struct {
+		Error   problem
+		Code    string
+		Message string
+	}
+	fallback := Rejection{Code: "invalid_request_error", Hint: "上游拒绝请求，请与控制台对应接口的测试对比，检查额外参数、消息格式和工具调用"}
+	data, err := io.ReadAll(io.LimitReader(r, 32<<10))
+	if err != nil || json.Unmarshal(data, &payload) != nil {
+		return fallback
+	}
+	p := payload.Error
+	if p.Message == "" && p.Code == "" && p.Param == "" {
+		p = problem{Code: payload.Code, Message: payload.Message}
+	}
+	msg := strings.ToLower(p.Message)
+	code := strings.ToLower(p.Code)
+	switch {
+	case code == "context_length_exceeded" || strings.Contains(msg, "maximum context length") || strings.Contains(msg, "context length exceeded"):
+		return Rejection{Code: "context_length_exceeded", Hint: "超出模型上下文长度，请缩短对话、工具描述或输出上限"}
+	case code == "model_not_found" || strings.Contains(msg, "model does not exist"):
+		return Rejection{Code: "model_not_found", Param: "model", Hint: "请核对上游模型名和模型访问权限"}
+	case code == "content_filter" || code == "data_inspection_failed" || code == "content_policy_violation":
+		return Rejection{Code: "content_filter", Hint: "请求未通过上游内容检查"}
+	}
+	switch code {
+	case "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "missing_required_parameter", "unknown_parameter":
+		fallback.Code = code
+	}
+	// Only report recognized field names, never values or arbitrary error text.
+	param := strings.ToLower(p.Param)
+	if param == "" {
+		for _, name := range []string{"max_completion_tokens", "max_output_tokens", "max_tokens", "stream_options", "temperature", "top_p", "reasoning_effort", "response_format", "tool_choice", "tools", "messages"} {
+			if strings.Contains(msg, "'"+name+"'") || strings.Contains(msg, "\""+name+"\"") || strings.HasPrefix(msg, name+" ") {
+				param = name
+				break
+			}
+		}
+	}
+	switch param {
+	case "max_tokens", "max_completion_tokens", "max_output_tokens":
+		fallback.Hint = "请检查输出 Token 上限和当前接口支持的参数名"
+		if code == "unsupported_parameter" || strings.Contains(msg, "unsupported parameter") || strings.Contains(msg, "not supported") {
+			for _, to := range []string{"max_completion_tokens", "max_tokens"} {
+				if to != param && (strings.Contains(msg, "use '"+to+"' instead") || strings.Contains(msg, "use \""+to+"\" instead") || strings.Contains(msg, "use "+to+" instead")) {
+					fallback.replacement = to
+					fallback.Hint = "上游要求使用 " + to + "，请勿同时提交多个输出上限"
+				}
+			}
+		}
+	case "stream_options":
+		fallback.Hint = "请仅在 stream=true 且模型支持时发送流式选项"
+		if strings.Contains(msg, "only") && strings.Contains(msg, "stream") && strings.Contains(msg, "true") {
+			fallback.replacement = "omit"
+		}
+	case "temperature", "top_p", "frequency_penalty", "presence_penalty", "logprobs", "top_logprobs", "stop", "seed", "n", "reasoning_effort", "reasoning", "thinking", "parallel_tool_calls", "verbosity", "store", "stream", "metadata", "service_tier":
+		fallback.Hint = "请在第三方高级设置中取消此参数，使用模型默认值"
+	case "tools", "tool_choice", "functions", "function_call":
+		fallback.Hint = "请检查工具定义和模型的工具调用能力，或关闭工具后重试"
+	case "response_format", "text":
+		fallback.Hint = "请检查结构化输出格式，或先改用普通文本"
+	case "model":
+		fallback.Hint = "请检查上游模型是否支持当前接口"
+	case "input", "instructions", "dimensions", "encoding_format":
+		fallback.Hint = "请核对当前接口的输入类型与参数格式"
+	default:
+		if param == "messages" || strings.HasPrefix(param, "messages[") || strings.HasPrefix(param, "messages.") {
+			param = "messages"
+			fallback.Hint = "请检查消息角色、内容类型及工具调用的上下文"
+		} else if strings.HasPrefix(param, "tools[") || strings.HasPrefix(param, "tools.") {
+			param = "tools"
+			fallback.Hint = "请检查工具定义与 JSON Schema"
+		} else {
+			return fallback
+		}
+	}
+	fallback.Param = param
+	return fallback
+}
+
+// Only repair an explicitly rejected option when the request semantics are preserved.
+func (p Rejection) repair(body map[string]json.RawMessage) bool {
+	value, ok := body[p.Param]
+	if !ok {
+		return false
+	}
+	switch p.replacement {
+	case "omit":
+		if v, exists := body["stream"]; exists && !bytes.Equal(bytes.TrimSpace(v), []byte("false")) {
+			return false
+		}
+	case "max_tokens", "max_completion_tokens":
+		if _, exists := body[p.replacement]; exists {
+			return false
+		}
+		var limit int64
+		if json.Unmarshal(value, &limit) != nil || limit <= 0 {
+			return false
+		}
+		body[p.replacement] = value
+	default:
+		return false
+	}
+	delete(body, p.Param)
+	return true
+}
