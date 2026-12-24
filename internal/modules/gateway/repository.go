@@ -181,3 +181,16 @@ func (r *Repository) logout(ctx context.Context, hash string) error {
 		return tx.Where("user_id=? AND digest=? AND session=?", domain.From(ctx).ActorID, hash, true).Delete(&Token{}).Error
 	})
 }
+
+func (r *Repository) debugAudit(ctx context.Context, x DebugRequest) error {
+	action := "关闭并清空请求调试"
+	if x.UserID != 0 {
+		action = fmt.Sprintf("开启请求调试 用户 %d 正文 %t", x.UserID, x.Content)
+	}
+	return r.change(ctx, action, func(tx *gorm.DB) error {
+		if x.UserID == 0 {
+			return nil
+		}
+		return tx.Select("id").Where("id=? AND disabled=?", x.UserID, false).Take(&User{}).Error
+	})
+}

@@ -1,0 +1,8 @@
+digraph debug {
+ graph [rankdir=LR,bgcolor="white",pad=0.3];
+ node [fontname="Noto Sans CJK SC",shape=box,style="rounded,filled",color="#2158ab",fillcolor="#edf4ff"];
+ "管理员指定用户" -> "权限校验和审计" -> "开启 15 分钟";
+ "开启 15 分钟" -> "推理请求" -> "按次采集和脱敏" -> "内存保留 50 条";
+ "内存保留 50 条" -> "按请求 ID 查看";
+ "内存保留 50 条" -> "到期或停用清空";
+}

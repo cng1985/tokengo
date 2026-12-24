@@ -182,7 +182,11 @@ func (g *Resource) Forward(ctx context.Context, x ProxyRequest) (response.Respon
 		return empty, e
 	}
 	result := response.OK(ProxyResponse{Provider: m.Provider, Alias: m.Alias})
-	upstream, rejection, e := ai.Send(ctx, g.client, ai.Request{Method: x.Method, Form: x.Form, Raw: x.Raw, Headers: x.Headers, Query: x.Query, Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body})
+	upstream, rejection, e := ai.Send(ctx, g.client, ai.Request{
+		Trace:  g.debug.trace(ctx, m, x),
+		Method: x.Method, Form: x.Form, Raw: x.Raw, Headers: x.Headers, Query: x.Query,
+		Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body,
+	})
 	if e != nil {
 		return result, failure{502, "无法连接上游服务"}
 	}

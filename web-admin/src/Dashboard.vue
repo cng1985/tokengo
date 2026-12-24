@@ -1,4 +1,5 @@
 <script setup>
+import Debug from "./Debug.vue";
 import Usage from "../../shared/Usage.vue";
 import {
   ElForm,
@@ -11,6 +12,7 @@ import {
 import "element-plus/dist/index.css";
 import { inject, ref, onMounted } from "vue";
 const { api, run, error } = inject("app");
+const target = ref("");
 const data = ref(),
   tab = ref(0),
   page = ref(1),
@@ -49,7 +51,9 @@ onMounted(() =>
       操作日志
     </button>
     <button :class="{ on: tab === 2 }" @click="tab = 2">Token 统计</button>
+    <button :class="{ on: tab === 3 }" @click="tab = 3">请求调试</button>
   </nav>
+  <Debug v-if="tab === 3" :target="target" />
   <Usage v-if="tab === 2" admin v-slot="{ rows, labels }">
     <el-table :data="rows">
       <el-table-column prop="user_id" label="用户 ID" width="88" />
@@ -107,9 +111,19 @@ onMounted(() =>
         ><template #default="{ row }">{{
           row.Disabled ? "已停用" : "正常"
         }}</template></el-table-column
-      ><el-table-column label="操作" fixed="right"
-        ><template #default="{ row }"
-          ><el-button
+      ><el-table-column label="操作" fixed="right" width="116"
+        ><template #default="{ row }">
+          <el-button
+            link
+            type="primary"
+            v-if="!row.Disabled"
+            @click="
+              target = String(row.ID);
+              tab = 3;
+            "
+            >调试</el-button
+          >
+          <el-button
             link
             type="primary"
             v-if="!row.Admin"

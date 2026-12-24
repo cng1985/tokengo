@@ -9,9 +9,11 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"time"
 )
 
 type Request struct {
+	Trace                    *Trace
 	Endpoint, BaseURL, Model string
 	Method, Query            string
 	Headers                  http.Header
@@ -24,9 +26,20 @@ type Request struct {
 const OmittedHeader = "X-TokenGo-Omitted-Parameter"
 
 func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, Rejection, error) {
+	var original json.RawMessage
+	if x.Trace != nil {
+		original = x.Trace.parameters(x, true)
+	}
 	var omitted string
 	for attempt := 0; ; attempt++ {
+		var start time.Time
+		if x.Trace != nil {
+			start = time.Now()
+		}
 		res, err := sendOnce(ctx, client, x)
+		if x.Trace != nil {
+			x.Trace.observe(x, original, attempt+1, start, res)
+		}
 		if err != nil {
 			return res, Rejection{}, err
 		}
@@ -37,6 +50,9 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		switch res.StatusCode {
 		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotFound:
 		default:
+			if x.Trace != nil && res.StatusCode >= 400 {
+				_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, debugLimit+1))
+			}
 			return res, Rejection{}, err
 		}
 		reason := describe(res.Body)

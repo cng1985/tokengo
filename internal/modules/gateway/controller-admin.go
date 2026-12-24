@@ -17,6 +17,17 @@ func (g *Gateway) admin(a *gin.RouterGroup) {
 			return
 		}
 	})
+	b.GET("/debug", func(c *gin.Context) {
+		send[DebugResponse](c)(g.Debug(c.Request.Context(), DebugRequest{}))
+	})
+	b.POST("/debug", func(c *gin.Context) {
+		var x DebugRequest
+		if c.ShouldBindJSON(&x) != nil || x.Enabled == nil {
+			fail(c, 400, "请选择开启或关闭调试")
+			return
+		}
+		send[DebugResponse](c)(g.Debug(c.Request.Context(), x))
+	})
 	b.GET("/usage", permit(auth.ReadUsage), g.stats(true))
 	b.GET("/users", func(c *gin.Context) {
 		page, _ := strconv.Atoi(c.Query("page"))

@@ -22,6 +22,7 @@ import (
 
 type Gateway struct{ *Resource }
 type Resource struct {
+	debug debugWindow
 	*Repository
 	providers map[string]string
 	client    *http.Client
