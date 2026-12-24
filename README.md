@@ -123,7 +123,7 @@ ai.example.com {
 
 控制台的「测试配置 → 聊天」只发送简短消息。若测试成功而第三方报错，先用相同模型、单条短消息、非流式做对照，暂时不传采样参数、输出上限、工具及结构化输出，再逐项恢复。400 和 422 会提示可识别的参数名及修正建议。排查时只需提供请求 ID、状态码和参数名，不要提供密钥和原始请求正文。
 
-对于 Chat Completions 上游明确返回 400 且指出支持的替代名称时，代理保留正整数输出上限，转换 max_tokens 或 max_completion_tokens。若上游明确指出 stream_options 仅适用于流式请求，代理在非流式请求中移除此选项。上述处理最多重试一次，以一次逻辑请求计量。不会在流式请求中删除用量选项，不会自动丢弃 temperature、工具定义或对话内容。不能识别的错误仍隐藏原文。上游拒绝记录可按 request_id 在服务日志检索。
+对于 Chat Completions 上游明确返回 400 且指出支持的替代名称时，代理保留正整数输出上限，转换 max_tokens 或 max_completion_tokens。若上游明确指出 stream_options 仅适用于流式请求，代理在非流式请求中移除此选项。上述处理每类最多修正一次，以一次逻辑请求计量。不会在流式请求中删除用量选项，不会自动丢弃 temperature、工具定义或对话内容。不能识别的错误仍隐藏原文。上游拒绝记录可按 request_id 在服务日志检索。
 
 ### 第三方客户端 HTTP 404
 
@@ -144,7 +144,7 @@ Chat Completions 的 Base URL 填 `https://你的域名/v1`，开启「完整 UR
 
 ### 第三方推理强度报错
 
-从 1.3.2 起，Chat Completions 原样发送 reasoning_effort。如果上游 HTTP 400 明确拒绝这个可选字段，网关只移除该字段，使用同一模型的默认推理强度再试一次。默认强度可能改变推理用量和延迟。响应头 X-TokenGo-Omitted-Parameter 会标明省略的字段。所有参数修正合计最多重试一次，统计按一次请求记录。Responses 接口不做此转换。
+从 1.3.2 起，Chat Completions 原样发送 reasoning_effort。如果上游 HTTP 400 明确拒绝这个可选字段，网关只移除该字段，使用同一模型的默认推理强度再试一次。默认强度可能改变推理用量和延迟。响应头 X-TokenGo-Omitted-Parameter 会标明省略的字段。从 1.4.1 起，上游逐个报错时，输出上限改名、移除非流式请求的 stream_options、移除 reasoning_effort 各最多执行一次。最多四次上游尝试，统计按一次请求记录。重复报错、字段不在请求中或提示不明确时停止。Responses 接口不做此转换。
 
 旧版本可在第三方高级设置中移除 reasoning_effort。请确认请求没有这个字段，字符串 none 仍属于显式传值。
 

@@ -38,6 +38,11 @@ func TestReasoningEffort(t *testing.T) {
 		{"null code", chat, `{"error":{"type":"invalid_request_error","code":null,"param":"reasoning_effort"}}`, 400, 200, 2},
 		{"unsupported", chat, `{"error":{"param":"reasoning_effort","code":"unsupported_value"}}`, 400, 200, 2},
 		{"explicit message", chat, `{"error":{"message":"Unsupported parameter: 'reasoning_effort' is not supported with this model."}}`, 400, 200, 2},
+		{"message only", chat, `{"error":{"param":null,"message":"The parameter 'reasoning_effort' is not supported with this model."}}`, 400, 200, 2},
+		{"value rejected", chat, `{"error":{"message":"Unsupported value: 'reasoning_effort' does not support 'minimal' with this model."}}`, 400, 200, 2},
+		{"explicit field", chat, `{"error":{"message":"reasoning_effort is not supported by this model."}}`, 400, 200, 2},
+		{"invalid enum", chat, `{"error":{"param":"reasoning_effort","code":"invalid_enum_value"}}`, 400, 200, 2},
+		{"unrelated subject", chat, `{"error":{"message":"Parameter 'temperature' is not supported with 'reasoning_effort'."}}`, 400, 400, 1},
 		{"supported", chat, "", 200, 200, 1},
 		{"ambiguous", chat, `{"error":{"message":"failed request containing 'reasoning_effort'"}}`, 400, 400, 1},
 		{"unrelated", chat, `{"error":{"code":"content_filter","param":"reasoning_effort"}}`, 400, 400, 1},
@@ -80,6 +85,9 @@ func TestReasoningEffort(t *testing.T) {
 			}
 			if (w.Header().Get("X-TokenGo-Omitted-Parameter") == "reasoning_effort") != (tc.calls == 2) {
 				t.Fatal("fallback header")
+			}
+			if tc.name == "second rejection" && !strings.Contains(w.Body.String(), "本次转发未包含") {
+				t.Fatal("misleading retry advice")
 			}
 			var count int64
 			q := g.db.Table("calls").Where("request_id=?", w.Header().Get("X-Request-ID"))

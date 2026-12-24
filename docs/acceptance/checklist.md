@@ -49,7 +49,7 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 ## 第三方推理强度兼容
 
 - 运行 TestReasoningEffort。检查首次原样发送，明确 400 拒绝后仅移除 reasoning_effort，保留工具、消息、流式设置和输出上限。成功后检查响应头、SSE 结束标志和单次用量。
-- 验证支持该参数、错误归属不明、内容过滤、必填参数、422、429 和 Responses 均不重试。第二次被拒后停止。
+- 验证支持该参数、错误归属不明、内容过滤、必填参数、422、429 和 Responses 均不重试。同一参数第二次被拒后停止。验证 max_tokens 和 reasoning_effort 依次被拒及反向顺序，不能反复转换上限。
 
 ## 请求调试
 - 管理员按用户开启并审核操作日志，未开启、非目标用户、非推理请求不采集。普通会话拒绝访问，代理密钥无法登录管理端。

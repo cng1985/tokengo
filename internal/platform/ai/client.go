@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -30,7 +31,10 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	if x.Trace != nil {
 		original = x.Trace.parameters(x, true)
 	}
-	var omitted string
+	// An upstream may validate one field per 400. Both token-limit names
+	// share a single correction to prevent oscillation between names.
+	var omitted []string
+	var renamedLimit bool
 	for attempt := 0; ; attempt++ {
 		var start time.Time
 		if x.Trace != nil {
@@ -44,8 +48,8 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, Rejection{}, err
 		}
 		res.Header.Del(OmittedHeader)
-		if omitted != "" {
-			res.Header.Set(OmittedHeader, omitted)
+		if len(omitted) > 0 {
+			res.Header.Set(OmittedHeader, strings.Join(omitted, ", "))
 		}
 		switch res.StatusCode {
 		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotFound:
@@ -61,11 +65,19 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		if res.StatusCode == http.StatusNotFound && reason.Code != "model_not_found" {
 			return res, Rejection{Code: "upstream_not_found"}, nil
 		}
-		if attempt != 0 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" || !reason.repair(x.Body) {
+		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" && x.Body["reasoning_effort"] == nil {
+			reason.Hint = "本次转发未包含 reasoning_effort，上游仍报告此字段，请核对请求调试中的上游响应与模型要求"
+		}
+		if attempt >= 3 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" {
 			return res, reason, nil
 		}
+		rename := reason.replacement == "max_tokens" || reason.replacement == "max_completion_tokens"
+		if (rename && renamedLimit) || !reason.repair(x.Body) {
+			return res, reason, nil
+		}
+		renamedLimit = renamedLimit || rename
 		if reason.replacement == "omit" {
-			omitted = reason.Param
+			omitted = append(omitted, reason.Param)
 		}
 	}
 }

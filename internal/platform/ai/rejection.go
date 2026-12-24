@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"regexp"
 	"strings"
 )
 
@@ -20,6 +21,16 @@ type problem struct {
 	Message string
 }
 
+// Match the rejected field at the start, not incidental mentions inside
+// a prompt, tool error, or an explanation about a different parameter.
+const effortName = `['"]?reasoning_effort['"]?`
+
+var effortRejection = regexp.MustCompile(`^(?:` +
+	`(?:unsupported (?:parameter|value):|invalid value for|unrecognized request argument supplied:) +` + effortName +
+	`|(?:(?:the )?(?:parameter|field) +)?` + effortName + ` +(?:is (?:not supported|unsupported|invalid|not allowed)|does not support|must be one of)` +
+	`|(?:this model|the model) does not support (?:the parameter )?` + effortName +
+	`)(?:[ .:,]|$)`)
+
 func describe(r io.Reader) Rejection {
 	var payload struct {
 		Error   problem
@@ -35,7 +46,7 @@ func describe(r io.Reader) Rejection {
 	if p.Message == "" && p.Code == "" && p.Param == "" {
 		p = problem{Code: payload.Code, Message: payload.Message}
 	}
-	msg := strings.ToLower(p.Message)
+	msg := strings.TrimSpace(strings.ToLower(strings.ReplaceAll(p.Message, "`", "'")))
 	code := strings.ToLower(p.Code)
 	switch {
 	case code == "context_length_exceeded" || strings.Contains(msg, "maximum context length") || strings.Contains(msg, "context length exceeded"):
@@ -50,7 +61,10 @@ func describe(r io.Reader) Rejection {
 		fallback.Code = code
 	}
 	// Only report recognized field names, never values or arbitrary error text.
-	param := strings.ToLower(p.Param)
+	param := strings.TrimSpace(strings.ToLower(p.Param))
+	if param == "" && effortRejection.MatchString(msg) {
+		param = "reasoning_effort"
+	}
 	if param == "" {
 		for _, name := range []string{"max_completion_tokens", "max_output_tokens", "max_tokens", "stream_options", "temperature", "top_p", "reasoning_effort", "response_format", "tool_choice", "tools", "messages"} {
 			if strings.Contains(msg, "'"+name+"'") || strings.Contains(msg, "\""+name+"\"") || strings.HasPrefix(msg, name+" ") {
@@ -79,17 +93,8 @@ func describe(r io.Reader) Rejection {
 		fallback.Hint = "请在第三方高级设置中取消此参数，使用模型默认值"
 		// A mention in free-form text alone can be quoted client input.
 		switch code {
-		case "", "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "unknown_parameter":
-			explicit := p.Param == param
-			if p.Param == "" {
-				for _, prefix := range []string{"unsupported parameter: ", "unsupported value: ", "invalid value for ", "unrecognized request argument supplied: "} {
-					if strings.HasPrefix(msg, prefix+"'reasoning_effort'") || strings.HasPrefix(msg, prefix+`"reasoning_effort"`) {
-						explicit = true
-						break
-					}
-				}
-			}
-			if explicit {
+		case "", "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "unknown_parameter", "invalid_enum_value", "invalid_parameter", "invalid_parameter_value":
+			if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {
 				fallback.replacement = "omit"
 			}
 		}
