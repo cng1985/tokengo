@@ -200,7 +200,7 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 			c.Header(k, vs[0])
 		}
 	}
-	for _, k := range []string{ai.OmittedHeader, "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Retry-After", "Retry-After-Ms", "OpenAI-Version", "OpenAI-Poll-After-Ms", "X-Should-Retry"} {
+	for _, k := range []string{ai.OmittedHeader, ai.EffortHeader, "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Retry-After", "Retry-After-Ms", "OpenAI-Version", "OpenAI-Poll-After-Ms", "X-Should-Retry"} {
 		if v := res.Header.Get(k); v != "" {
 			c.Header(k, v)
 		}

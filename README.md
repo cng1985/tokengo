@@ -155,7 +155,7 @@ Chat Completions 的 Base URL 填 `https://你的域名/v1`，开启「完整 UR
 
 从 1.3.2 起，Chat Completions 原样发送 reasoning_effort。如果上游 HTTP 400 明确拒绝这个可选字段，网关只移除该字段，使用同一模型的默认推理强度再试一次。默认强度可能改变推理用量和延迟。响应头 X-TokenGo-Omitted-Parameter 会标明省略的字段。从 1.4.1 起，上游逐个报错时，输出上限改名、移除非流式请求的 stream_options、移除 reasoning_effort 各最多执行一次。最多四次上游尝试，统计按一次请求记录。重复报错、字段不在请求中或提示不明确时停止。Responses 接口不做此转换。
 
-旧版本可在第三方高级设置中移除 reasoning_effort。请确认请求没有这个字段，字符串 none 仍属于显式传值。
+从 1.5.1 起，如果 Chat 请求包含函数工具，且上游 HTTP 400 明确提示函数工具与推理冲突并要求设置 `reasoning_effort=none`，网关会显式关闭本次请求的推理并重试，响应头为 `X-TokenGo-Reasoning-Effort: none`。仍然最多发送四次，保留工具和消息，不自动切换接口。旧版 Trae 配置可直接传 `"reasoning_effort":"none"` 和 `max_completion_tokens`。省略字段会启用模型默认值。如果需要跨工具轮次保留推理，请先确认模型支持 Responses 接口。
 
 ## 请求调试（1.4.0）
 

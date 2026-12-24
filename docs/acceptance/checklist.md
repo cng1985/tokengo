@@ -60,3 +60,5 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 - 对旧版账号使用相同和不同密钥建立三个模型，升级后检查三条连接和两份供应商，旧账号、代理令牌、别名、用量不变，重启不重复迁移。
 - 测试用户隔离、失败回滚、密钥不回显、单次轮换影响多个模型、三层停用与重新启用、优先级、单行测试、删除保护。
 - 检查桌面和移动浏览器的三个页签、数量、搜索、默认编码、编辑、添加连接、对话与测试。使用模拟上游验证指定连接，分别检查 SQLite、MySQL、PostgreSQL。
+
+- [ ] Trae 函数工具请求依次收到输出上限和默认推理冲突的 400 后，保留工具与流式参数，以 max_completion_tokens 和 reasoning_effort=none 成功返回。已传 none 的相同冲突不重复发送。

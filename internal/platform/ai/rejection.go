@@ -21,6 +21,8 @@ type problem struct {
 	Message string
 }
 
+const disableReasoning = "disable_reasoning"
+
 // Match the rejected field at the start, not incidental mentions inside
 // a prompt, tool error, or an explanation about a different parameter.
 const effortName = `['"]?reasoning_effort['"]?`
@@ -94,7 +96,12 @@ func describe(r io.Reader) Rejection {
 		// A mention in free-form text alone can be quoted client input.
 		switch code {
 		case "", "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "unknown_parameter", "invalid_enum_value", "invalid_parameter", "invalid_parameter_value":
-			if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {
+			normalized := strings.ReplaceAll(msg, `"`, "'")
+			normalized = strings.TrimPrefix(normalized, "on this model, ")
+			if strings.HasPrefix(normalized, "function tools conflict with the default 'reasoning_effort'") && strings.Contains(normalized, "set 'reasoning_effort' to 'none'") {
+				fallback.replacement = disableReasoning
+				fallback.Hint = "上游要求函数工具调用使用 reasoning_effort=none，请核对模型的工具支持"
+			} else if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {
 				fallback.replacement = "omit"
 			}
 		}
@@ -126,6 +133,26 @@ func describe(r io.Reader) Rejection {
 // Apply only the specific compatibility adjustment selected by describe.
 func (p Rejection) repair(body map[string]json.RawMessage) bool {
 	value, ok := body[p.Param]
+	// Omitting effort can itself select a default incompatible with tools.
+	if p.replacement == disableReasoning {
+		var effort string
+		if json.Unmarshal(value, &effort) == nil && effort == "none" {
+			return false
+		}
+		var tools []struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(body["tools"], &tools) != nil {
+			return false
+		}
+		for _, tool := range tools {
+			if tool.Type == "function" {
+				body[p.Param] = json.RawMessage(`"none"`)
+				return true
+			}
+		}
+		return false
+	}
 	if !ok {
 		return false
 	}

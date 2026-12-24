@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -24,6 +25,7 @@ type Request struct {
 	Body                     map[string]json.RawMessage
 }
 
+const EffortHeader = "X-TokenGo-Reasoning-Effort"
 const OmittedHeader = "X-TokenGo-Omitted-Parameter"
 
 func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, Rejection, error) {
@@ -34,7 +36,7 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	// An upstream may validate one field per 400. Both token-limit names
 	// share a single correction to prevent oscillation between names.
 	var omitted []string
-	var renamedLimit bool
+	var renamedLimit, forcedNone bool
 	for attempt := 0; ; attempt++ {
 		var start time.Time
 		if x.Trace != nil {
@@ -46,6 +48,10 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		}
 		if err != nil {
 			return res, Rejection{}, err
+		}
+		res.Header.Del(EffortHeader)
+		if forcedNone {
+			res.Header.Set(EffortHeader, "none")
 		}
 		res.Header.Del(OmittedHeader)
 		if len(omitted) > 0 {
@@ -65,8 +71,14 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		if res.StatusCode == http.StatusNotFound && reason.Code != "model_not_found" {
 			return res, Rejection{Code: "upstream_not_found"}, nil
 		}
-		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" && x.Body["reasoning_effort"] == nil {
-			reason.Hint = "本次转发未包含 reasoning_effort，上游仍报告此字段，请核对请求调试中的上游响应与模型要求"
+		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" {
+			if forcedNone {
+				reason.Hint = "已按上游要求设置 reasoning_effort=none，仍被拒绝，请核对模型的工具支持"
+				return res, reason, nil
+			}
+			if reason.replacement != disableReasoning && x.Body["reasoning_effort"] == nil {
+				reason.Hint = "本次转发未包含 reasoning_effort，上游仍报告此字段，请核对请求调试中的上游响应与模型要求"
+			}
 		}
 		if attempt >= 3 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" {
 			return res, reason, nil
@@ -76,7 +88,10 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, reason, nil
 		}
 		renamedLimit = renamedLimit || rename
-		if reason.replacement == "omit" {
+		if reason.replacement == disableReasoning {
+			forcedNone = true
+			omitted = slices.DeleteFunc(omitted, func(name string) bool { return name == reason.Param })
+		} else if reason.replacement == "omit" {
 			omitted = append(omitted, reason.Param)
 		}
 	}
