@@ -1,5 +1,6 @@
 <script setup>
 import { ref, inject, computed } from "vue";
+import Catalog from "./Catalog.vue";
 import Chat from "./Chat.vue";
 import Probe from "./Probe.vue";
 import Usage from "../../shared/Usage.vue";
@@ -22,17 +23,9 @@ function openChat(alias) {
   tab.value = 3;
 }
 const tab = ref(0),
-  edit = ref(),
   key = ref(""),
   copied = ref(""),
   base = location.origin + "/v1";
-function save() {
-  run(async () => {
-    await api("models", edit.value);
-    edit.value = null;
-    await refresh();
-  });
-}
 function issue(scope = "inference") {
   if (
     scope === "project" &&
@@ -82,7 +75,7 @@ print(response.choices[0].message.content)`,
 </script>
 <template>
   <h2>模型控制台</h2>
-  <article v-if="tab < 3" class="address">
+  <article v-if="tab === 1 || tab === 2" class="address">
     <b>API 接入地址</b>
     <p>将客户端的 Base URL 设为下方地址，使用代理密钥和模型别名发起请求。</p>
     <div class="row">
@@ -111,24 +104,13 @@ print(response.choices[0].message.content)`,
       }}
     </button>
   </nav>
-  <article v-if="tab === 0">
-    <div class="row">
-      <b>我的模型 · {{ me.models.length }}</b
-      ><button class="primary" @click="edit = { Provider: 'OpenAI' }">
-        <Plus />添加模型
-      </button>
-    </div>
-    <p v-if="!me.models.length">
-      还没有模型。添加服务商的模型名称和 API Key，即可配置代理。
-    </p>
-    <div class="line" v-for="m in me.models" :key="m.ID">
-      <b>{{ m.Alias }}</b><span>{{ m.Provider }} · {{ m.Name }}</span
-      ><button @click="probe = m">测试配置</button
-      ><button @click="openChat(m.Alias)">对话</button
-      ><button @click="edit = { ...m }">编辑</button
-      ><button @click="remove('models', m.ID)">删除</button>
-    </div>
-  </article>
+  <Catalog
+    v-if="tab === 0"
+    :catalog="me.catalog"
+    :active="me.models"
+    @probe="probe = $event"
+    @chat="openChat"
+  />
   <article v-else-if="tab === 1">
     <div class="row">
       <b>代理密钥 · {{ me.keys.length }}</b
@@ -168,83 +150,24 @@ print(response.choices[0].message.content)`,
     ref="chat"
     v-show="tab === 3"
     :models="me.models"
-    @configure="
-      tab = 0;
-      edit = { Provider: 'OpenAI' };
-    "
+    @configure="tab = 0"
   />
   <Usage v-if="tab === 4" />
   <Probe v-if="probe" :model="probe" @close="probe = null" @chat="openChat" />
-  <div class="overlay" v-if="edit || key">
+  <div class="overlay" v-if="key">
     <article role="dialog">
-      <form v-if="edit" @submit.prevent="save">
-        <h2>{{ edit.ID ? "编辑" : "添加" }}模型</h2>
-        <label
-          >服务商<select v-model="edit.Provider" @change="edit.Key = ''">
-            <option>OpenAI</option>
-            <option>DeepSeek</option>
-            <option>Qwen</option>
-          </select></label
+      <h2>请保存代理密钥</h2>
+      <p>仅展示一次，关闭后无法再次查看。</p>
+      <code>{{ key }}</code>
+      <div class="row">
+        <button @click="copy(key)">
+          {{ copied === key ? "已复制" : "复制密钥" }}</button><button
+          class="primary"
+          @click="key = ''"
         >
-        <label
-          >上游模型名称<input
-            required
-            v-model.trim="edit.Name"
-            :placeholder="
-              {
-                OpenAI: 'gpt-4o-mini',
-                DeepSeek: 'deepseek-chat',
-                Qwen: 'qwen-plus',
-              }[edit.Provider]
-            "
-        /></label>
-        <label
-          >对外模型别名<input
-            required
-            v-model.trim="edit.Alias"
-            placeholder="例如 my-chat"
-        /></label>
-        <label
-          >上游 API Key<input
-            type="password"
-            autocomplete="off"
-            v-model.trim="edit.Key"
-            :required="
-              !edit.ID ||
-              me.models.find((m) => m.ID === edit.ID)?.Provider !==
-                edit.Provider
-            "
-            :placeholder="
-              edit.ID ? '同一服务商留空可保留原密钥' : '请输入服务商密钥'
-            "
-        /></label>
-        <p v-if="error" role="alert">{{ error }}</p>
-        <div class="row">
-          <button
-            type="button"
-            @click="
-              edit = null;
-              error = '';
-            "
-          >
-            取消</button
-          ><button class="primary" :disabled="busy">保存</button>
-        </div>
-      </form>
-      <template v-else
-        ><h2>请保存代理密钥</h2>
-        <p>仅展示一次，关闭后无法再次查看。</p>
-        <code>{{ key }}</code>
-        <div class="row">
-          <button @click="copy(key)">
-            {{ copied === key ? "已复制" : "复制密钥" }}</button><button
-            class="primary"
-            @click="key = ''"
-          >
-            完成
-          </button>
-        </div></template
-      >
+          完成
+        </button>
+      </div>
     </article>
   </div>
 </template>

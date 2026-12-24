@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"net/mail"
 	"regexp"
 	"strings"
@@ -74,7 +75,11 @@ func (g *Resource) Save(ctx context.Context, x ModelRequest) (response.Response[
 	if !aliasPattern.MatchString(x.Alias) || !aliasPattern.MatchString(x.Name) || g.providers[x.Provider] == "" || len(x.Key) > 4096 || strings.ContainsAny(x.Key, " \r\n\t") || x.Key == "" && x.ID == 0 {
 		return response.Response[MutationResponse]{}, failure{400, "请检查服务商、模型名称、别名或密钥"}
 	}
-	return mutation(g.save(ctx, x))
+	err := g.save(ctx, x)
+	if errors.Is(err, multiple) {
+		return response.Response[MutationResponse]{}, failure{409, "多个连接请在供应商模型中分别编辑"}
+	}
+	return mutation(err)
 }
 func (g *Resource) Delete(ctx context.Context, x DeleteRequest) (response.Response[MutationResponse], error) {
 	perm := auth.ModelWrite
@@ -84,10 +89,14 @@ func (g *Resource) Delete(ctx context.Context, x DeleteRequest) (response.Respon
 	if !auth.Allowed(ctx, perm) {
 		return response.Response[MutationResponse]{}, denied
 	}
-	if x.Kind != "keys" && x.Kind != "models" {
+	if x.Kind != "keys" && x.Kind != "models" && x.Kind != "suppliers" && x.Kind != "unified" && x.Kind != "bindings" {
 		return response.Response[MutationResponse]{}, invalid
 	}
-	return mutation(g.remove(ctx, x))
+	err := g.remove(ctx, x)
+	if errors.Is(err, linked) {
+		return response.Response[MutationResponse]{}, failure{409, "该供应商仍有关联模型，请先删除对应连接"}
+	}
+	return mutation(err)
 }
 func (g *Resource) SetStatus(ctx context.Context, x AccountStatusRequest) (response.Response[MutationResponse], error) {
 	if !auth.Allowed(ctx, auth.ManageUsers) {
@@ -150,6 +159,7 @@ func (g *Resource) Profile(ctx context.Context, _ ProfileRequest) (response.Resp
 	if e != nil {
 		return empty, readFailed
 	}
+	out.Catalog.Providers = g.providers
 	return response.OK(out), nil
 }
 func (g *Resource) Models(ctx context.Context, _ ModelSearch) (response.Response[ModelsResponse], error) {

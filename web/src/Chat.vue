@@ -91,7 +91,7 @@ defineExpose({
   <article class="chat">
     <div v-if="!models.length" class="welcome">
       <MessagesSquare /><b>先添加一个对话模型</b>
-      <p>保存服务商密钥和模型名称后，即可在这里开始对话。</p>
+      <p>请在模型配置中连接统一模型与供应商，并启用这三项配置。</p>
       <button class="primary" @click="emit('configure')">添加模型</button>
     </div>
     <template v-else>

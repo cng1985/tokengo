@@ -83,28 +83,24 @@ func New(cfg *config.Settings) (*Gateway, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	if db.Migrator().HasTable(&Model{}) {
-		var m Model
-		err := db.WithContext(ctx).Select("provider", "secret").First(&m).Error
-		if err == nil {
-			if _, e := box.Open(nil, nil, m.Secret, []byte(m.Provider)); e != nil {
-				return nil, errors.New("cannot decrypt existing model: restore matching master.key")
-			}
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
-		}
-	}
 	if e = migrations.Apply(db.WithContext(ctx), &User{}, &Token{}, &Model{}, &Event{}); e != nil {
+		return nil, e
+	}
+	repo := &Repository{cfg: cfg, db: db, box: box}
+	if e = migrations.Catalog(db.WithContext(ctx), &Model{}, &Supplier{}, &Binding{}); e != nil {
+		return nil, e
+	}
+	if e = repo.migrateCatalog(ctx); e != nil {
 		return nil, e
 	}
 	if e = initializeAdmin(db.WithContext(ctx), cfg.Data); e != nil {
 		return nil, e
 	}
 	success = true
-	repo := &Repository{cfg: cfg, db: db, box: box}
 	resource := &Resource{
 		Repository: repo,
 		providers: map[string]string{
+			"MiniMax":  "https://api.minimaxi.com/v1",
 			"OpenAI":   "https://api.openai.com/v1",
 			"DeepSeek": "https://api.deepseek.com/v1",
 			"Qwen":     "https://dashscope.aliyuncs.com/compatible-mode/v1",

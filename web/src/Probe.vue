@@ -17,6 +17,7 @@ async function test() {
   try {
     result.value = await api("models/test", {
       model: props.model.Alias,
+      BindingID: props.model.BindingID,
       mode: mode.value,
     });
   } catch (e) {
@@ -58,7 +59,7 @@ async function test() {
     <div class="row">
       <button @click="dialog.close()" :disabled="running">关闭</button>
       <button
-        v-if="result && mode === 'chat'"
+        v-if="result && mode === 'chat' && !model.Secondary"
         class="primary"
         @click="emit('chat', model.Alias)"
       >

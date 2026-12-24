@@ -75,7 +75,7 @@ func (g *Resource) resolve(ctx context.Context, x *ProxyRequest) (Model, []byte,
 		}
 		alias = models[0].Alias
 	}
-	m, e := g.route(ctx, ModelSearch{alias})
+	m, e := g.route(ctx, ModelSearch{alias}, x.BindingID)
 	if errors.Is(e, gorm.ErrRecordNotFound) {
 		return empty, nil, aliasMissing
 	}

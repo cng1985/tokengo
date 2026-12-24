@@ -58,10 +58,35 @@ type TokenSimple struct {
 	Expires    int64
 	CreatedAt  time.Time
 }
+type UnifiedSimple struct {
+	ID           uint
+	Title, Alias string
+	WindowSize   int
+	Disabled     bool
+}
+type SupplierSimple struct {
+	ID              uint
+	Label, Provider string
+	Disabled        bool
+}
+type CatalogResponse struct {
+	Unified   []UnifiedSimple   `json:"unified"`
+	Suppliers []SupplierSimple  `json:"suppliers"`
+	Bindings  []Binding         `json:"bindings"`
+	Providers map[string]string `json:"providers"`
+}
+type CatalogRequest struct {
+	Kind                                     string `json:"-"`
+	ID, ModelID, SupplierID                  uint
+	Title, Alias, Label, Provider, Key, Name string
+	WindowSize, Priority                     int
+	Disabled                                 bool
+}
 type ProfileResponse struct {
-	User   AccountSimple `json:"user"`
-	Models []ModelSimple `json:"models"`
-	Keys   []TokenSimple `json:"keys"`
+	Catalog CatalogResponse `json:"catalog"`
+	User    AccountSimple   `json:"user"`
+	Models  []ModelSimple   `json:"models"`
+	Keys    []TokenSimple   `json:"keys"`
 }
 type TokenResponse struct {
 	Key string `json:"key"`
@@ -82,6 +107,7 @@ type LogoutRequest struct {
 }
 type ModelsResponse struct{ Models []ModelSimple }
 type ProxyRequest struct {
+	BindingID                      uint
 	Method, Endpoint, Alias, Query string
 	Headers                        http.Header
 	Form                           *multipart.Form
@@ -101,4 +127,7 @@ type ChatRequest struct {
 	Model    string
 	Messages []ChatMessage
 }
-type ModelTestRequest struct{ Model, Mode string }
+type ModelTestRequest struct {
+	Model, Mode string
+	BindingID   uint
+}

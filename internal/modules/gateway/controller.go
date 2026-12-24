@@ -132,6 +132,15 @@ func (g *Gateway) Routes(r *gin.Engine) {
 	a.GET("/me", func(c *gin.Context) {
 		send[ProfileResponse](c)(g.Profile(c.Request.Context(), ProfileRequest{}))
 	})
+	a.POST("/catalog/:kind", permit(auth.ModelWrite), func(c *gin.Context) {
+		var x CatalogRequest
+		if c.ShouldBindJSON(&x) != nil {
+			fail(c, 400, "配置参数无效")
+			return
+		}
+		x.Kind = c.Param("kind")
+		send[MutationResponse](c)(g.SaveCatalog(c.Request.Context(), x))
+	})
 	a.POST("/models", permit(auth.ModelWrite), func(c *gin.Context) {
 		var x ModelRequest
 		if c.ShouldBindJSON(&x) != nil {

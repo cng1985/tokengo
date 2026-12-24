@@ -35,3 +35,6 @@ func apply(db *gorm.DB, version int, entities ...any) error {
 		return tx.Create(&SchemaVersion{version, time.Now().UTC()}).Error
 	})
 }
+
+// Catalog adds reusable credentials before converting legacy records.
+func Catalog(db *gorm.DB, entities ...any) error { return apply(db, 3, entities...) }

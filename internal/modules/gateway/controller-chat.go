@@ -79,7 +79,7 @@ func (g *Gateway) testModel(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
 	defer cancel()
 	c.Request = c.Request.WithContext(ctx)
-	g.relay(c, "test", ProxyRequest{Endpoint: endpoint, Body: b})
+	g.relay(c, "test", ProxyRequest{Endpoint: endpoint, Body: b, BindingID: x.BindingID})
 }
 func validProbe(path string, b []byte) bool {
 	var x struct {

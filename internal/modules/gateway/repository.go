@@ -70,20 +70,6 @@ func (r *Repository) signIn(ctx context.Context, u User, raw string, register bo
 	}
 	return err
 }
-func (r *Repository) models(ctx context.Context) ([]ModelSimple, error) {
-	var ms []Model
-	e := r.db.WithContext(ctx).Omit("secret").Where("user_id=?", domain.From(ctx).ActorID).Order("id").Find(&ms).Error
-	out := make([]ModelSimple, 0, len(ms))
-	for _, m := range ms {
-		out = append(out, modelSimple(m))
-	}
-	return out, e
-}
-func (r *Repository) route(ctx context.Context, x ModelSearch) (Model, error) {
-	var m Model
-	e := r.db.WithContext(ctx).Where("user_id=? AND alias=?", domain.From(ctx).ActorID, x.Alias).First(&m).Error
-	return m, e
-}
 func (r *Repository) profile(ctx context.Context) (ProfileResponse, error) {
 	var u User
 	if e := r.db.WithContext(ctx).Omit("password").Where("id=? AND disabled=?", domain.From(ctx).ActorID, false).First(&u).Error; e != nil {
@@ -91,6 +77,9 @@ func (r *Repository) profile(ctx context.Context) (ProfileResponse, error) {
 	}
 	x := ProfileResponse{User: simple(u), Keys: []TokenSimple{}}
 	var err error
+	if x.Catalog, err = r.catalog(ctx); err != nil {
+		return x, err
+	}
 	if x.Models, err = r.models(ctx); err != nil {
 		return x, err
 	}
@@ -109,41 +98,14 @@ func (r *Repository) accounts(ctx context.Context, x AccountSearch) (AccountList
 	e := r.db.WithContext(ctx).Model(&Event{}).Order("id desc").Limit(100).Find(&out.Events).Error
 	return out, e
 }
-func (r *Repository) save(ctx context.Context, x ModelRequest) error {
-	uid := domain.From(ctx).ActorID
-	return r.change(ctx, "配置模型 "+x.Alias, func(tx *gorm.DB) error {
-		m := Model{UserID: uid}
-		if x.ID != 0 {
-			if e := tx.Where("user_id=? AND id=?", uid, x.ID).First(&m).Error; e != nil {
-				return e
-			}
-		}
-		if x.Key != "" {
-			m.Secret = r.box.Seal(nil, nil, []byte(x.Key), []byte(x.Provider))
-		} else if m.Provider != x.Provider {
-			return gorm.ErrInvalidData
-		}
-		m.Name = x.Name
-		m.Alias = x.Alias
-		m.Provider = x.Provider
-		if x.ID == 0 {
-			return tx.Create(&m).Error
-		}
-		q := tx.Model(&m).Where("user_id=?", uid).Select("name", "alias", "provider", "secret").Updates(&m)
-		if q.Error != nil {
-			return q.Error
-		}
-		return nil
-	})
-}
 func (r *Repository) remove(ctx context.Context, x DeleteRequest) error {
 	return r.change(ctx, fmt.Sprintf("删除 /api/%s/%d", x.Kind, x.ID), func(tx *gorm.DB) error {
 		q := tx.Where("user_id=? AND id=?", domain.From(ctx).ActorID, x.ID)
 		switch x.Kind {
 		case "keys":
 			q = q.Where("session=?", false).Delete(&Token{})
-		case "models":
-			q = q.Delete(&Model{})
+		case "models", "unified", "suppliers", "bindings":
+			return removeCatalog(tx, domain.From(ctx).ActorID, x)
 		default:
 			return gorm.ErrInvalidData
 		}
