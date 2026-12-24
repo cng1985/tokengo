@@ -19,3 +19,8 @@
 
 ## 复验
 在仓库根目录执行脚本 scripts/build.sh，再运行 go test -race -count=1 -tags nomsgpack ./...、go vet -tags nomsgpack ./... 和 go mod verify。竞态测试需要本机 C 工具链。TestGateway 使用本地模拟供应商检查流式首包、认证替换、错误脱敏、向量响应和重启后的 16 路并发。测试数据只写入独立临时目录。
+
+## 1.2 增量验收
+- F07 用户端实测选择模型、多轮上下文、逐段显示、停止生成、清空和手机宽度布局。模拟响应验证中文跨块解码，对话未写入数据库。
+- F08 TestChatAndUsage 验证三种接口、上游密钥错误、无效成功体和跨账户访问。浏览器中密钥错误后仍能编辑并重新测试。真实供应商连接仍被开发环境的出站代理拒绝，未消耗真实模型额度。
+- F09 TestObserver 检查 SSE 重复事件、中断、缺失用量、超长行及 Responses 嵌套计量。TestChatAndUsage 对账并检查时间过滤、管理员与用户范围。SQLite 旧库升级两次，原表数量不变。MySQL 8.4、PostgreSQL 16 临时容器实测失败请求记录、重启后统计和授权。未测 SQL Server。

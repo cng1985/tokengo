@@ -1,0 +1,11 @@
+digraph G {
+ graph[rankdir=TB,pad=.3,dpi=145,bgcolor="#f5f8ff"]
+ node[shape=box,style="rounded,filled",fillcolor=white,color="#4681db",fontname="Noto Sans CJK SC",margin=".2,.14"]
+ edge[color="#416ac3"]
+ "模型配置 · 测试" -> "选择协议并确认费用" -> "账号与模型校验"
+ "AI 对话 · 选择模型" -> "消息输入 · 发送" -> "账号与模型校验"
+ "应用代理" -> "账号与模型校验"
+ "账号与模型校验" -> "供应商请求" -> {"响应校验 · 耗时" "逐段显示 · 可停止" "脱敏错误"}
+ {"响应校验 · 耗时" "逐段显示 · 可停止" "脱敏错误"} -> "请求去重 · 提取 usage"
+ "请求去重 · 提取 usage" -> {"个人用量 · 仅本人" "管理端 · 全站汇总"}
+}

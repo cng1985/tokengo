@@ -1,8 +1,26 @@
 <script setup>
 import { ref, inject, computed } from "vue";
-import { Copy, Plus, Box, KeyRound, Code2 } from "lucide-vue-next";
+import Chat from "./Chat.vue";
+import Probe from "./Probe.vue";
+import Usage from "../../shared/Usage.vue";
+import {
+  MessageSquare,
+  BarChart3,
+  Copy,
+  Plus,
+  Box,
+  KeyRound,
+  Code2,
+} from "lucide-vue-next";
 const props = defineProps(["me"]);
 const { run, api, refresh, error, busy } = inject("app");
+const probe = ref(null),
+  chat = ref(null);
+function openChat(alias) {
+  probe.value = null;
+  chat.value.select(alias);
+  tab.value = 3;
+}
 const tab = ref(0),
   edit = ref(),
   key = ref(""),
@@ -57,26 +75,33 @@ print(response.choices[0].message.content)`,
 </script>
 <template>
   <h2>模型控制台</h2>
-  <article class="address">
+  <article v-if="tab < 3" class="address">
     <b>API 接入地址</b>
     <p>将客户端的 Base URL 设为下方地址，使用代理密钥和模型别名发起请求。</p>
     <div class="row">
-      <code>{{ base }}</code
-      ><button class="primary" @click="copy(base)">
+      <code>{{ base }}</code><button class="primary" @click="copy(base)">
         <Copy />{{ copied === base ? "已复制" : "复制" }}
       </button>
     </div>
   </article>
-  <nav>
+  <nav class="dashboard-nav">
     <button
-      v-for="(t, i) in ['模型配置', '代理密钥', '调用示例']"
+      v-for="(t, i) in [
+        '模型配置',
+        '代理密钥',
+        '调用示例',
+        'AI 对话',
+        'Token 统计',
+      ]"
       :class="{ on: tab === i }"
       @click="
         tab = i;
         error = '';
       "
     >
-      <component :is="[Box, KeyRound, Code2][i]" />{{ t }}
+      <component :is="[Box, KeyRound, Code2, MessageSquare, BarChart3][i]" />{{
+        t
+      }}
     </button>
   </nav>
   <article v-if="tab === 0">
@@ -89,9 +114,10 @@ print(response.choices[0].message.content)`,
     <p v-if="!me.models.length">
       还没有模型。添加服务商的模型名称和 API Key，即可配置代理。
     </p>
-    <div class="line" v-for="m in me.models">
-      <b>{{ m.Alias }}</b
-      ><span>{{ m.Provider }} · {{ m.Name }}</span
+    <div class="line" v-for="m in me.models" :key="m.ID">
+      <b>{{ m.Alias }}</b><span>{{ m.Provider }} · {{ m.Name }}</span
+      ><button @click="probe = m">测试配置</button
+      ><button @click="openChat(m.Alias)">对话</button
       ><button @click="edit = { ...m }">编辑</button
       ><button @click="remove('models', m.ID)">删除</button>
     </div>
@@ -110,7 +136,7 @@ print(response.choices[0].message.content)`,
       ><button @click="remove('keys', k.ID)">撤销</button>
     </div>
   </article>
-  <article v-else>
+  <article v-else-if="tab === 2">
     <div class="row">
       <b>Python · OpenAI SDK</b
       ><button @click="copy(sample)">
@@ -120,6 +146,17 @@ print(response.choices[0].message.content)`,
     <p>安装 openai 包，将代理密钥保存到 TOKENGO_KEY 环境变量。</p>
     <pre>{{ sample }}</pre>
   </article>
+  <Chat
+    ref="chat"
+    v-show="tab === 3"
+    :models="me.models"
+    @configure="
+      tab = 0;
+      edit = { Provider: 'OpenAI' };
+    "
+  />
+  <Usage v-if="tab === 4" />
+  <Probe v-if="probe" :model="probe" @close="probe = null" @chat="openChat" />
   <div class="overlay" v-if="edit || key">
     <article role="dialog">
       <form v-if="edit" @submit.prevent="save">
@@ -182,8 +219,12 @@ print(response.choices[0].message.content)`,
         <code>{{ key }}</code>
         <div class="row">
           <button @click="copy(key)">
-            {{ copied === key ? "已复制" : "复制密钥" }}</button
-          ><button class="primary" @click="key = ''">完成</button>
+            {{ copied === key ? "已复制" : "复制密钥" }}</button><button
+            class="primary"
+            @click="key = ''"
+          >
+            完成
+          </button>
         </div></template
       >
     </article>

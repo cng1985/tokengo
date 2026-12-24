@@ -17,6 +17,7 @@ func (g *Gateway) admin(a *gin.RouterGroup) {
 			return
 		}
 	})
+	b.GET("/usage", permit(auth.ReadUsage), g.stats(true))
 	b.GET("/users", func(c *gin.Context) {
 		page, _ := strconv.Atoi(c.Query("page"))
 		send[AccountListResponse](c)(g.Accounts(c.Request.Context(), AccountSearch{c.Query("q"), page}))

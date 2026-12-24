@@ -1,7 +1,13 @@
 export function client(store, onExpired) {
-  return async function api(path, body, method = body ? "POST" : "GET") {
+  return async function api(
+    path,
+    body,
+    method = body ? "POST" : "GET",
+    options = {},
+  ) {
     const res = await fetch("/api/" + path, {
       method,
+      signal: options.signal,
       headers: {
         Authorization: "Bearer " + (sessionStorage.getItem(store) || ""),
         "Content-Type": "application/json",
@@ -12,8 +18,13 @@ export function client(store, onExpired) {
       sessionStorage.removeItem(store);
       onExpired();
     }
-    const data = await res.json();
-    if (!res.ok) throw Error(data.error.message);
-    return data;
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw Error(
+        data?.error?.message || "请求失败（HTTP " + res.status + "）",
+      );
+    }
+    if (options.stream) return res;
+    return res.json();
   };
 }

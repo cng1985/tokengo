@@ -174,9 +174,11 @@ func (g *Resource) Forward(ctx context.Context, x ProxyRequest) (response.Respon
 	if e != nil {
 		return empty, failure{500, "密钥无法读取"}
 	}
+	result := response.OK(ProxyResponse{Provider: m.Provider, Alias: m.Alias})
 	upstream, e := ai.Send(ctx, g.client, ai.Request{Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body})
 	if e != nil {
-		return empty, failure{502, "无法连接上游服务"}
+		return result, failure{502, "无法连接上游服务"}
 	}
-	return response.OK(ProxyResponse{upstream}), nil
+	result.Data.Upstream = upstream
+	return result, nil
 }

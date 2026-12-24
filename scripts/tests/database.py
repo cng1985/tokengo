@@ -36,7 +36,8 @@ def run(driver):
                    if driver == "mysql" else
                    f"host=127.0.0.1 port={db_port} dbname=tokengo user={user} password={secret} sslmode=disable")
             env = {k: v for k, v in os.environ.items() if not k.startswith(("APP_", "GITGO_", "ADMIN_"))}
-            env.update(APP_DATA_DIR=tmp, GITGO_DB_DRIVER=driver, GITGO_DB_DSN=dsn,
+            # Refuse upstream connections locally. This test never sends a key to a provider.
+            env.update(HTTPS_PROXY="http://127.0.0.1:1", NO_PROXY="", APP_DATA_DIR=tmp, GITGO_DB_DRIVER=driver, GITGO_DB_DSN=dsn,
                        LISTEN_ADDR=address, ADMIN_EMAIL="root@example.com", ADMIN_PASSWORD=secrets.token_hex(16))
 
             def call(path, body=None, token="", method=None, status=200):
@@ -86,9 +87,14 @@ def run(driver):
                                                  Key=secrets.token_hex(32)), session)
                         key = call("/api/keys", {}, session)["key"]
                         call("/api/admin/users", token=session, status=403)
+                        call("/api/models/test", {"model": "chat"}, session, status=502)
+                        call("/api/admin/usage", token=session, status=403)
+                    summary = call("/api/usage", token=session)["summary"]
+                    assert summary["requests"] == summary["failures"] == summary["missing"] == 1
                     assert call("/v1/models", token=key)["data"][0]["id"] == "chat"
                     if phase == "reopen":
                         admin = call("/api/login", dict(Email=env["ADMIN_EMAIL"], Password=env["ADMIN_PASSWORD"], Admin=True))["token"]
+                        assert call("/api/admin/usage", token=admin)["summary"] == summary
                         users = call("/api/admin/users?q=person", token=admin)
                         assert users["total"] == 1
                         target = "/api/admin/users/" + str(users["users"][0]["ID"])

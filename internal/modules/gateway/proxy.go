@@ -1,12 +1,18 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cng1985/tokengo/internal/modules/usage"
+	"github.com/cng1985/tokengo/internal/platform/domain"
 
 	"github.com/gin-gonic/gin"
-
-	"strings"
 )
 
 func (g *Gateway) list(c *gin.Context) {
@@ -29,23 +35,84 @@ func (g *Gateway) proxy(c *gin.Context) {
 		fail(c, 400, "请提交包含 model 的 JSON，最大 16 MiB")
 		return
 	}
-	out, err := g.Forward(c.Request.Context(), ProxyRequest{strings.TrimPrefix(c.FullPath(), "/v1"), body})
+	g.relay(c, "api", ProxyRequest{strings.TrimPrefix(c.FullPath(), "/v1"), body})
+}
+func upstreamFailure(c *gin.Context, status int, source string) {
+	if status < 400 || status > 599 {
+		status = 502
+	}
+	msg := "上游请求失败，请检查模型、密钥、额度和请求参数"
+	if source != "api" {
+		switch status {
+		case 401:
+			msg = "上游密钥无效，请重新填写 API Key"
+		case 403:
+			msg = "上游拒绝访问，请核对模型权限和服务区域"
+		case 404:
+			msg = "未找到上游模型或接口，请检查模型名和接口类型"
+		case 400, 422:
+			msg = "上游不接受此请求，请检查模型是否支持所选接口与参数"
+		case 429:
+			msg = "上游限流或额度不足，请检查账户额度或稍后重试"
+		default:
+			msg = "上游服务异常，请稍后重试"
+		}
+		msg += "（上游 HTTP " + strconv.Itoa(status) + "）"
+		// An upstream 401 must not invalidate the user's web session.
+		status = 502
+	}
+	fail(c, status, msg)
+}
+func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
+	start := time.Now()
+	ctx := c.Request.Context()
+	out, err := g.Forward(ctx, x)
+	var obs usage.Observer
+	success := false
+	recorded := false
+	record := func() {
+		if recorded || out.Data.Provider == "" {
+			return
+		}
+		recorded = true
+		write, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		_, e := usage.New(g.db).Record(write, usage.UsageRequest{Alias: out.Data.Alias, Provider: out.Data.Provider, Origin: origin, Counts: obs.Counts, Failed: !success || obs.Failed})
+		if e != nil {
+			slog.Error("usage write failed", "request_id", domain.From(ctx).RequestID)
+		}
+	}
+	defer record()
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			fail(c, 504, "上游响应超时")
+			return
+		}
 		send[ProxyResponse](c)(out, err)
 		return
 	}
 	res := out.Data.Upstream
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		status := res.StatusCode
-		if status < 400 {
-			status = 502
-		}
-		fail(c, status, "上游请求失败，请检查模型、密钥、额度和请求参数")
+		upstreamFailure(c, res.StatusCode, origin)
 		return
 	}
-	stream := strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream")
-	if stream {
+	if origin == "test" {
+		raw, e := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+		obs.Feed(raw)
+		obs.Finish()
+		if e != nil || obs.Failed || !validProbe(x.Endpoint, raw) {
+			fail(c, 502, "上游未返回有效结果，请检查所选接口与模型")
+			return
+		}
+		elapsed := time.Since(start).Milliseconds()
+		success = true
+		record()
+		c.JSON(200, gin.H{"ok": true, "latency_ms": elapsed, "usage": obs.Counts})
+		return
+	}
+	obs.Stream = strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream")
+	if obs.Stream {
 		c.Header("Content-Type", "text/event-stream")
 		c.Header("X-Accel-Buffering", "no")
 	} else {
@@ -54,16 +121,19 @@ func (g *Gateway) proxy(c *gin.Context) {
 	c.Status(res.StatusCode)
 	buf := make([]byte, 32768)
 	for {
-		n, err := res.Body.Read(buf)
+		n, e := res.Body.Read(buf)
 		if n > 0 {
-			if _, e := c.Writer.Write(buf[:n]); e != nil {
+			obs.Feed(buf[:n])
+			if _, w := c.Writer.Write(buf[:n]); w != nil {
 				return
 			}
-			if stream {
+			if obs.Stream {
 				c.Writer.Flush()
 			}
 		}
-		if err != nil {
+		if e != nil {
+			obs.Finish()
+			success = e == io.EOF
 			return
 		}
 	}

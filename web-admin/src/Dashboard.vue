@@ -1,4 +1,5 @@
 <script setup>
+import Usage from "../../shared/Usage.vue";
 import {
   ElForm,
   ElTable,
@@ -11,7 +12,7 @@ import "element-plus/dist/index.css";
 import { inject, ref, onMounted } from "vue";
 const { api, run, error } = inject("app");
 const data = ref(),
-  audit = ref(false),
+  tab = ref(0),
   page = ref(1),
   q = ref("");
 async function load() {
@@ -37,18 +38,49 @@ onMounted(() =>
 <template>
   <h2>管理中心</h2>
   <nav>
-    <button :class="{ on: !audit }" @click="audit = false">用户管理</button
+    <button :class="{ on: tab === 0 }" @click="tab = 0">用户管理</button
     ><button
-      :class="{ on: audit }"
+      :class="{ on: tab === 1 }"
       @click="
-        audit = true;
+        tab = 1;
         run(load);
       "
     >
       操作日志
     </button>
+    <button :class="{ on: tab === 2 }" @click="tab = 2">Token 统计</button>
   </nav>
-  <article v-if="data && !audit">
+  <Usage v-if="tab === 2" admin v-slot="{ rows, labels }">
+    <el-table :data="rows">
+      <el-table-column prop="user_id" label="用户 ID" width="88" />
+      <el-table-column label="模型别名" min-width="160"
+        ><template #default="{ row }"
+          >{{ row.alias }} · {{ row.provider }}</template
+        ></el-table-column
+      >
+      <el-table-column label="来源" width="94"
+        ><template #default="{ row }">{{
+          labels[row.origin]
+        }}</template></el-table-column
+      >
+      <el-table-column
+        v-for="(label, prop) in {
+          requests: '请求',
+          failures: '失败',
+          missing: '未报告',
+          input: '输入',
+          output: '输出',
+          total: '总 Token',
+        }"
+        :key="prop"
+        :prop="prop"
+        :label="label"
+        min-width="90"
+        align="right"
+      />
+    </el-table>
+  </Usage>
+  <article v-if="data && tab === 0">
     <el-form
       class="row"
       @submit.prevent="
@@ -95,7 +127,7 @@ onMounted(() =>
       @current-change="run(load)"
     />
   </article>
-  <article v-if="data && audit">
+  <article v-if="data && tab === 1">
     <p>最近 100 条操作</p>
     <el-table :data="data.events"
       ><el-table-column

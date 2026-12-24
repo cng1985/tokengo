@@ -81,5 +81,15 @@ type ProxyRequest struct {
 	Body     map[string]json.RawMessage
 }
 type ProxyResponse struct {
-	Upstream *http.Response `json:"-"`
+	Provider, Alias string         `json:"-"`
+	Upstream        *http.Response `json:"-"`
 }
+type ChatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+type ChatRequest struct {
+	Model    string
+	Messages []ChatMessage
+}
+type ModelTestRequest struct{ Model, Mode string }

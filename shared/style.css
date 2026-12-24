@@ -374,3 +374,19 @@ pre {
     width: 100%;
   }
 }
+.dashboard-nav {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 780px) {
+  .dashboard-nav {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .dashboard-nav button {
+    padding: 5px 0;
+  }
+  .line span {
+    flex-basis: 100%;
+  }
+}

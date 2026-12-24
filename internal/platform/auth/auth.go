@@ -12,6 +12,7 @@ const (
 	Self        Permission = "account:self"
 	ManageUsers Permission = "account:manage"
 	ReadAudit   Permission = "audit:read"
+	ReadUsage   Permission = "usage:global"
 	ModelWrite  Permission = "model:write"
 	TokenWrite  Permission = "token:write"
 	Invoke      Permission = "model:invoke"
@@ -26,7 +27,7 @@ func Allowed(ctx context.Context, p Permission) bool {
 	switch p {
 	case Self, ModelWrite, TokenWrite, Invoke:
 		return true
-	case ManageUsers, ReadAudit:
+	case ManageUsers, ReadAudit, ReadUsage:
 		return s.Admin
 	default:
 		return false

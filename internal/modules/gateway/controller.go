@@ -68,7 +68,9 @@ func (g *Gateway) request(c *gin.Context) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("X-Frame-Options", "DENY")
 	budget, limit := g.cfg.Server.Request, g.cfg.Server.MaxBody
-	if strings.HasPrefix(c.FullPath(), "/v1/") {
+	if c.FullPath() == "/api/chat" {
+		budget = g.cfg.Server.SSE
+	} else if strings.HasPrefix(c.FullPath(), "/v1/") {
 		budget = g.cfg.Server.SSE
 		limit = 16 << 20
 	}
@@ -127,6 +129,9 @@ func (g *Gateway) Routes(r *gin.Engine) {
 		}
 		send[MutationResponse](c)(g.Delete(c.Request.Context(), DeleteRequest{c.Param("kind"), uint(id)}))
 	})
+	a.GET("/usage", g.stats(false))
+	a.POST("/chat", permit(auth.Invoke), g.chat)
+	a.POST("/models/test", permit(auth.Invoke), g.testModel)
 	g.admin(a)
 	v := r.Group("/v1", g.auth(false), permit(auth.Invoke))
 	v.GET("/models", g.list)
