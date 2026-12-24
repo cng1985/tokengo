@@ -3,6 +3,7 @@ package domain
 import "context"
 
 type Scope struct {
+	APILevel  string
 	ActorID   uint
 	RequestID string
 	Admin     bool

@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/cng1985/tokengo/internal/modules/usage"
+	"github.com/cng1985/tokengo/internal/platform/ai"
 	"github.com/cng1985/tokengo/internal/platform/domain"
 
 	"github.com/gin-gonic/gin"
@@ -25,18 +29,78 @@ func (g *Gateway) list(c *gin.Context) {
 	}
 	data := make([]gin.H, 0, len(models))
 	for _, m := range models {
+		if path := c.Param("path"); path != "/models" {
+			if m.Alias == strings.TrimPrefix(path, "/models/") {
+				c.JSON(200, gin.H{"id": m.Alias, "object": "model", "created": m.CreatedAt.Unix(), "owned_by": m.Provider})
+				return
+			}
+			continue
+		}
 		data = append(data, gin.H{"id": m.Alias, "object": "model", "created": m.CreatedAt.Unix(), "owned_by": m.Provider})
+	}
+	if c.Param("path") != "/models" {
+		fail(c, 404, "模型不存在")
+		return
 	}
 	c.JSON(200, gin.H{"object": "list", "data": data})
 }
 func (g *Gateway) proxy(c *gin.Context) {
-	var body map[string]json.RawMessage
-	raw, err := io.ReadAll(c.Request.Body)
-	if err != nil || json.Unmarshal(raw, &body) != nil {
-		fail(c, 400, "请提交包含 model 的 JSON，最大 16 MiB")
+	r := c.Request
+	path := c.Param("path")
+	x := ProxyRequest{Method: r.Method, Endpoint: path, Headers: r.Header, Query: r.URL.RawQuery, Alias: r.Header.Get("X-TokenGo-Model")}
+	if r.Method == "GET" && strings.HasPrefix(path, "/models/") && aliasPattern.MatchString(strings.TrimPrefix(path, "/models/")) {
+		g.list(c)
 		return
 	}
-	g.relay(c, "api", ProxyRequest{strings.TrimPrefix(c.FullPath(), "/v1"), body})
+	if r.Method == "GET" && websocket.IsWebSocketUpgrade(r) && ai.SocketPath(path) {
+		g.socket(c, x)
+		return
+	}
+	if !ai.Supported(r.Method, path) {
+		fail(c, 404, "未知的 OpenAI 接口")
+		return
+	}
+	if !ai.Allowed(domain.From(r.Context()).APILevel, r.Method, path) {
+		fail(c, 403, "当前密钥权限不足，请检查项目或管理权限")
+		return
+	}
+	if r.Method == "GET" && path == "/models" {
+		g.list(c)
+		return
+	}
+	if r.ContentLength != 0 {
+		var err error
+		switch strings.ToLower(c.ContentType()) {
+		case "multipart/form-data":
+			err = r.ParseMultipartForm(4 << 20)
+			if r.MultipartForm != nil {
+				defer r.MultipartForm.RemoveAll()
+				x.Form = r.MultipartForm
+			}
+		case "application/sdp", "application/octet-stream", "audio/wav", "audio/mpeg":
+			x.Raw, err = io.ReadAll(r.Body)
+		default:
+			var b []byte
+			b, err = io.ReadAll(r.Body)
+			if err == nil && len(b) > 0 {
+				err = json.Unmarshal(b, &x.Body)
+				if x.Body == nil {
+					fail(c, 400, "需要 JSON 对象")
+					return
+				}
+			}
+		}
+		if err != nil {
+			var large *http.MaxBytesError
+			if errors.As(err, &large) {
+				fail(c, 413, "请求过大")
+				return
+			}
+			fail(c, 400, "无效的请求内容")
+			return
+		}
+	}
+	g.relay(c, "api", x)
 }
 func upstreamFailure(c *gin.Context, result ProxyResponse, source, endpoint string) {
 	status := result.Upstream.StatusCode
@@ -107,6 +171,22 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 	}
 	res := out.Data.Upstream
 	defer res.Body.Close()
+	for k, vs := range res.Header {
+		lower := strings.ToLower(k)
+		if strings.HasPrefix(lower, "x-ratelimit-") || strings.HasPrefix(lower, "openai-processing-") {
+			c.Header(k, vs[0])
+		}
+	}
+	for _, k := range []string{"Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Retry-After", "Retry-After-Ms", "OpenAI-Version", "OpenAI-Poll-After-Ms", "X-Should-Retry"} {
+		if v := res.Header.Get(k); v != "" {
+			c.Header(k, v)
+		}
+	}
+	if res.StatusCode == 304 {
+		c.Status(304)
+		success = true
+		return
+	}
 	if res.StatusCode >= 300 {
 		upstreamFailure(c, out.Data, origin, x.Endpoint)
 		return
@@ -125,30 +205,56 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 		c.JSON(200, gin.H{"ok": true, "latency_ms": elapsed, "usage": obs.Counts})
 		return
 	}
-	obs.Stream = strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream")
+	typ := res.Header.Get("Content-Type")
+	if typ == "" {
+		typ = "application/json"
+	}
+	if x.Method == "GET" || x.Method == "DELETE" || strings.HasSuffix(x.Endpoint, "/content") {
+		downloadHeaders(c, res)
+	}
+	if loc, err := res.Location(); err == nil && strings.HasPrefix(loc.Path, "/v1/realtime/calls/") && ai.Supported("POST", strings.TrimPrefix(loc.Path, "/v1")+"/accept") {
+		c.Header("Location", loc.Path)
+	}
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
+	obs.Stream = strings.HasPrefix(typ, "text/event-stream")
+	observe := x.Method != "GET" && x.Method != "DELETE" && (obs.Stream || strings.Contains(typ, "json") || strings.HasPrefix(typ, "text/plain"))
+
 	if obs.Stream {
 		c.Header("Content-Type", "text/event-stream")
 		c.Header("X-Accel-Buffering", "no")
 	} else {
-		c.Header("Content-Type", "application/json")
+		c.Header("Content-Type", typ)
 	}
 	c.Status(res.StatusCode)
 	buf := make([]byte, 32768)
 	for {
 		n, e := res.Body.Read(buf)
 		if n > 0 {
-			obs.Feed(buf[:n])
+			if observe {
+				obs.Feed(buf[:n])
+			}
 			if _, w := c.Writer.Write(buf[:n]); w != nil {
 				return
 			}
-			if obs.Stream {
+			if obs.Stream || strings.HasPrefix(typ, "audio/") {
 				c.Writer.Flush()
 			}
 		}
 		if e != nil {
-			obs.Finish()
+			if observe {
+				obs.Finish()
+			}
 			success = e == io.EOF
 			return
 		}
+	}
+}
+
+func downloadHeaders(c *gin.Context, res *http.Response) {
+	if v := res.Header.Get("Content-Disposition"); v != "" {
+		c.Header("Content-Disposition", v)
+	}
+	if strings.HasSuffix(c.Param("path"), "/content") && res.Header.Get("Content-Disposition") == "" {
+		c.Header("Content-Disposition", "attachment")
 	}
 }

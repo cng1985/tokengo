@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 	"golang.org/x/time/rate"
 
 	"github.com/cng1985/tokengo/internal/platform/auth"
@@ -38,6 +39,13 @@ func send[T any](c *gin.Context) func(response.Response[T], error) {
 func (g *Gateway) auth(session bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if !session && !ok && websocket.IsWebSocketUpgrade(c.Request) {
+			for _, protocol := range websocket.Subprotocols(c.Request) {
+				if raw, ok = strings.CutPrefix(protocol, "openai-insecure-api-key."); ok {
+					break
+				}
+			}
+		}
 		if !ok {
 			fail(c, 401, "凭证无效或账号已停用")
 			return
@@ -51,6 +59,14 @@ func (g *Gateway) auth(session bool) gin.HandlerFunc {
 		scope := domain.From(ctx)
 		scope.ActorID = u.ID
 		scope.Admin = u.Admin
+		if !session {
+			switch {
+			case strings.HasPrefix(raw, "sk-tg-p-"):
+				scope.APILevel = "project"
+			case strings.HasPrefix(raw, "sk-tg-m-"):
+				scope.APILevel = "management"
+			}
+		}
 		c.Request = c.Request.WithContext(domain.With(ctx, scope))
 		if !auth.Allowed(c.Request.Context(), auth.Self) {
 			fail(c, 403, "无访问权限")
@@ -73,6 +89,10 @@ func (g *Gateway) request(c *gin.Context) {
 	} else if strings.HasPrefix(c.FullPath(), "/v1/") {
 		budget = g.cfg.Server.SSE
 		limit = 16 << 20
+		if strings.EqualFold(c.ContentType(), "multipart/form-data") {
+			limit = 513 << 20
+			_ = http.NewResponseController(c.Writer).SetReadDeadline(time.Now().Add(budget))
+		}
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), budget)
 	defer cancel()
@@ -120,7 +140,14 @@ func (g *Gateway) Routes(r *gin.Engine) {
 		}
 		send[MutationResponse](c)(g.Save(c.Request.Context(), x))
 	})
-	a.POST("/keys", permit(auth.TokenWrite), func(c *gin.Context) { send[TokenResponse](c)(g.Issue(c.Request.Context(), TokenRequest{})) })
+	a.POST("/keys", permit(auth.TokenWrite), func(c *gin.Context) {
+		var x TokenRequest
+		if c.Request.ContentLength != 0 && c.ShouldBindJSON(&x) != nil {
+			fail(c, 400, "参数错误")
+			return
+		}
+		send[TokenResponse](c)(g.Issue(c.Request.Context(), x))
+	})
 	a.DELETE("/:kind/:id", func(c *gin.Context) {
 		id, e := strconv.ParseUint(c.Param("id"), 10, 63)
 		if e != nil {
@@ -134,9 +161,8 @@ func (g *Gateway) Routes(r *gin.Engine) {
 	a.POST("/models/test", permit(auth.Invoke), g.testModel)
 	g.admin(a)
 	v := r.Group("/v1", g.auth(false), permit(auth.Invoke))
-	v.GET("/models", g.list)
-	for _, p := range []string{"/chat/completions", "/responses", "/embeddings"} {
-		v.POST(p, g.proxy)
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		v.Handle(method, "/*path", g.proxy)
 	}
 }
 func permit(p auth.Permission) gin.HandlerFunc {

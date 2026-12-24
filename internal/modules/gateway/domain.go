@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -72,15 +73,20 @@ type DeleteRequest struct {
 type MutationResponse struct {
 	OK bool `json:"ok"`
 }
-type TokenRequest struct{}
+type TokenRequest struct {
+	Scope string `json:"scope"`
+}
 type ProfileRequest struct{}
 type LogoutRequest struct {
 	Digest string `json:"-"`
 }
 type ModelsResponse struct{ Models []ModelSimple }
 type ProxyRequest struct {
-	Endpoint string
-	Body     map[string]json.RawMessage
+	Method, Endpoint, Alias, Query string
+	Headers                        http.Header
+	Form                           *multipart.Form
+	Raw                            []byte
+	Body                           map[string]json.RawMessage
 }
 type ProxyResponse struct {
 	Rejection       ai.Rejection   `json:"-"`

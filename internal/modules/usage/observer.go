@@ -81,7 +81,8 @@ func (o *Observer) consume() {
 	if json.Unmarshal(line, &event) != nil {
 		return
 	}
-	if event.Type == "response.completed" {
+	switch event.Type {
+	case "response.completed", "response.done", "image_generation.completed", "image_edit.completed", "speech.audio.done", "transcript.text.done", "thread.run.completed":
 		o.Completed = true
 	}
 	if event.Type == "response.failed" || event.Type == "response.incomplete" || event.Type == "error" || len(event.Error) > 0 && string(event.Error) != "null" {

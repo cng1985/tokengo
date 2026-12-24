@@ -30,3 +30,12 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 
 ## 1.2.2 第三方请求错误兼容
 保留 /v1 错误的原 HTTP 状态及 error.message、error.type。400/422 增加安全的错误码，识别参数时附加 error.param。TestThirdPartyBadRequest 验证输出上限改名、非流式选项、冲突和二次拒绝停止、流式语义保护、未知正文脱敏、上下文长度、请求标识与去重。OpenAI Node.js SDK 通过本地模拟服务验证成功、400 及统计。未接触用户真实服务或重放用户请求。
+
+## OpenAI v1
+
+- 核对官方规范方法与路径，逐项经本地 HTTP 上游检查授权头、方法及路径。未知路径和跨权限访问应拒绝。
+- 使用不同用户、普通密钥、项目密钥与管理密钥验证模型发现、别名冲突、无模型路由和凭证隔离。
+- 验证重复表单字段、文件完整性、206 分段下载、204 删除、SSE 刷新、Realtime 与 Responses WebSocket 双向消息、令牌统计。
+- 用官方 SDK 对本地模拟上游验证模型发现、文本、图像、音频、嵌入、审核、文件与 Responses 读取。生产验收需另行验证服务商支持范围和权限。
+
+安装 Python openai 包后可运行 `go test -count=1 -tags nomsgpack,sdk ./internal/modules/gateway -run TestPythonSDK`，测试自动启动本地网关和模拟上游。

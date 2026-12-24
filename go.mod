@@ -5,6 +5,7 @@ go 1.27
 require (
 	git.nbsaas.com/cng1985/go-common v0.4.0
 	github.com/gin-gonic/gin v1.11.0
+	github.com/gorilla/websocket v1.5.3
 	go.uber.org/fx v1.24.0
 	golang.org/x/crypto v0.55.0
 	golang.org/x/time v0.14.0

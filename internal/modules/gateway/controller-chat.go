@@ -49,7 +49,7 @@ func (g *Gateway) chat(c *gin.Context) {
 	}
 	messages, _ := json.Marshal(x.Messages)
 	model, _ := json.Marshal(x.Model)
-	g.relay(c, "chat", ProxyRequest{"/chat/completions", map[string]json.RawMessage{
+	g.relay(c, "chat", ProxyRequest{Endpoint: "/chat/completions", Body: map[string]json.RawMessage{
 		"model": model, "messages": messages, "stream": json.RawMessage("true"), "stream_options": json.RawMessage(`{"include_usage":true}`)}})
 }
 func (g *Gateway) testModel(c *gin.Context) {
@@ -79,7 +79,7 @@ func (g *Gateway) testModel(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
 	defer cancel()
 	c.Request = c.Request.WithContext(ctx)
-	g.relay(c, "test", ProxyRequest{endpoint, b})
+	g.relay(c, "test", ProxyRequest{Endpoint: endpoint, Body: b})
 }
 func validProbe(path string, b []byte) bool {
 	var x struct {

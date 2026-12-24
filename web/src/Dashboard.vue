@@ -33,9 +33,16 @@ function save() {
     await refresh();
   });
 }
-function issue() {
+function issue(scope = "inference") {
+  if (
+    scope === "project" &&
+    !confirm(
+      "该密钥可读写和删除上游项目资源、创建付费任务，覆盖你的全部模型。仅供可信服务使用。确认创建？",
+    )
+  )
+    return;
   run(async () => {
-    key.value = (await api("keys", {})).key;
+    key.value = (await api("keys", { scope })).key;
     await refresh();
   });
 }
@@ -125,13 +132,24 @@ print(response.choices[0].message.content)`,
   <article v-else-if="tab === 1">
     <div class="row">
       <b>代理密钥 · {{ me.keys.length }}</b
-      ><button class="primary" :disabled="busy" @click="issue">
+      ><button class="primary" :disabled="busy" @click="issue()">
         <Plus />创建密钥
       </button>
     </div>
-    <p>每个密钥都能访问你的全部模型。请仅在受信任的服务端使用。</p>
+    <p>
+      默认创建推理密钥，可调用你的全部模型。文件、批处理和实时连接等功能需要项目密钥。
+    </p>
+    <button :disabled="busy" @click="issue('project')">创建项目密钥</button>
     <div class="line" v-for="k in me.keys">
-      <b>{{ k.Label }}…</b
+      <b
+        >{{
+          k.Label.startsWith("sk-tg-p-")
+            ? "项目"
+            : k.Label.startsWith("sk-tg-m-")
+              ? "管理"
+              : "推理"
+        }}
+        · {{ k.Label }}…</b
       ><span>{{ new Date(k.CreatedAt).toLocaleString() }}</span
       ><button @click="remove('keys', k.ID)">撤销</button>
     </div>

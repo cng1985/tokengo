@@ -2,14 +2,13 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"net/mail"
 	"regexp"
 	"strings"
 
+	"github.com/cng1985/tokengo/internal/platform/domain"
+
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 
 	"github.com/cng1985/tokengo/internal/platform/ai"
 	"github.com/cng1985/tokengo/internal/platform/auth"
@@ -116,11 +115,21 @@ func (g *Resource) Accounts(ctx context.Context, x AccountSearch) (response.Resp
 	}
 	return response.OK(out), nil
 }
-func (g *Resource) Issue(ctx context.Context, _ TokenRequest) (response.Response[TokenResponse], error) {
+func (g *Resource) Issue(ctx context.Context, x TokenRequest) (response.Response[TokenResponse], error) {
 	if !auth.Allowed(ctx, auth.TokenWrite) {
 		return response.Response[TokenResponse]{}, denied
 	}
-	raw := "sk-tg-" + random()
+	prefix := "sk-tg-"
+	switch x.Scope {
+	case "", "inference":
+	case "project":
+		prefix += "p-"
+	case "management":
+		prefix += "m-"
+	default:
+		return response.Response[TokenResponse]{}, failure{400, "密钥权限无效"}
+	}
+	raw := prefix + random()
 	if e := g.issue(ctx, raw); e != nil {
 		return response.Response[TokenResponse]{}, failure{409, "签发失败"}
 	}
@@ -159,23 +168,18 @@ func (g *Resource) Forward(ctx context.Context, x ProxyRequest) (response.Respon
 	if !auth.Allowed(ctx, auth.Invoke) {
 		return empty, denied
 	}
-	var alias string
-	if json.Unmarshal(x.Body["model"], &alias) != nil || alias == "" {
-		return empty, failure{400, "请提交包含 model 的 JSON，最大 16 MiB"}
+	if x.Method == "" {
+		x.Method = "POST"
 	}
-	m, e := g.route(ctx, ModelSearch{alias})
-	if errors.Is(e, gorm.ErrRecordNotFound) {
-		return empty, failure{404, "模型不存在"}
+	if !ai.Allowed(domain.From(ctx).APILevel, x.Method, x.Endpoint) {
+		return empty, denied
 	}
+	m, key, e := g.resolve(ctx, &x)
 	if e != nil {
-		return empty, readFailed
-	}
-	key, e := g.box.Open(nil, nil, m.Secret, []byte(m.Provider))
-	if e != nil {
-		return empty, failure{500, "密钥无法读取"}
+		return empty, e
 	}
 	result := response.OK(ProxyResponse{Provider: m.Provider, Alias: m.Alias})
-	upstream, rejection, e := ai.Send(ctx, g.client, ai.Request{Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body})
+	upstream, rejection, e := ai.Send(ctx, g.client, ai.Request{Method: x.Method, Form: x.Form, Raw: x.Raw, Headers: x.Headers, Query: x.Query, Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body})
 	if e != nil {
 		return result, failure{502, "无法连接上游服务"}
 	}

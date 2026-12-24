@@ -38,7 +38,36 @@ curl -N "$BASE_URL/chat/completions" \
   -d '{"model":"my-chat","messages":[{"role":"user","content":"你好"}],"stream":true}'
 ```
 
-支持 GET /v1/models 和 POST /v1/chat/completions、/v1/responses、/v1/embeddings。POST 接受最大 16 MiB 的 JSON，上游总超时 10 分钟。按账号与别名替换 model，成功响应保留上游原始内容（包括真实模型名），支持 SSE。上游错误正文会被隐藏。不同服务商、模型支持的接口和参数有差异。暂未实现文件、音频、图像、多轮 Responses 对象管理等接口。
+## OpenAI 兼容范围
+
+以 [OpenAI OpenAPI](https://github.com/openai/openai-openapi) 2.3.0 为基准，按方法和路径去重后的 430 项见 [路由清单](internal/platform/ai/routes.txt)。查询参数（包括 beta=true）单独传递。模型列表和详情展示当前账号的别名，其余操作发往已配置的服务商。成功响应保留原始内容和真实模型名，上游错误正文会被隐藏。上游必须支持所用接口、模型及参数。
+
+| 密钥 | 权限与签发方式 |
+| --- | --- |
+| 推理 | 已有密钥和默认新密钥。模型发现、Chat Completions、Completions、Responses 创建与压缩、输入计数、向量、图像、语音、转录、翻译和内容审核。 |
+| 项目 | 在用户端「代理密钥」选择「创建项目密钥」。额外开放已存响应和聊天记录、文件、分片上传、批处理、视频、向量库、微调任务、Assistants、Threads、Conversations、Agents、Realtime 等项目操作。可读取、删除数据和产生费用。 |
+| 管理 | 登录会话向 `POST /api/keys` 显式提交 `{"scope":"management"}`。额外开放组织、项目角色、保险库、Webhook 配置、安全管理与微调检查点权限。须使用具备对应权限的上游凭证。 |
+
+所有密钥都可选择当前用户的全部模型。请按最小权限签发，独立账号隔离上游管理凭证，只在受信任的服务端保存。撤销代理密钥不会撤销已向上游创建的其他凭证或任务。
+
+请求体或查询中的 model 填模型别名。没有 model 时，单配置账号自动选择，多配置账号用 `X-TokenGo-Model` 指定别名。该头只选择路由，不自动补写请求字段。用同一配置创建与访问资源，批处理文件、工具参数等内部引用请使用真实上游名称。Python SDK 示例使用项目密钥，替换其中的别名。
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    api_key=os.environ["TOKENGO_KEY"],
+    base_url="https://ai.example.com/v1",
+    default_headers={"X-TokenGo-Model": "my-chat"},
+)
+print(client.responses.create(model="my-chat", input="你好").output_text)
+print(client.files.list(limit=5))
+```
+
+普通请求上限 16 MiB。multipart/form-data 包含边界在内上限 513 MiB，大文件使用临时磁盘，超限请使用 Uploads 分片。HTTP 上游超时 10 分钟。代理支持 SSE、二进制、Range 和 WebSocket（/v1/realtime、/v1/realtime/translations、/v1/responses、/v1/live/sessions 及 fork、attach）。多模型的 WebSocket 在握手时指定别名，一条连接固定一个模型，单条消息最大 16 MiB，默认连接预算 15 分钟。反向代理需允许升级连接、关闭流式缓冲并配置上传大小。WebRTC 支持 HTTP 信令，媒体需要客户端直连上游。Webhook 事件由上游投递到配置的地址。下载和查询不会重复累加历史 token，统计以可解析的 usage 为准。
+
+维护时从官方仓库获取 openapi.yaml，执行 `python3 scripts/openai_routes.py openapi.yaml`，审查路由变更和权限后更新测试。自动测试使用本地上游，不代表第三方服务商具备全部能力。
 
 ## 部署
 
