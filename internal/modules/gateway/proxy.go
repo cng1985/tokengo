@@ -165,6 +165,7 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 	start := time.Now()
 	ctx := c.Request.Context()
 	clientOptions := x.Body["stream_options"]
+	x.allowBridge = origin == "api"
 	out, err := g.Forward(ctx, x)
 	var obs usage.Observer
 	success := false
@@ -202,7 +203,7 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 			c.Header(k, vs[0])
 		}
 	}
-	for _, k := range []string{ai.OmittedHeader, ai.EffortHeader, "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Retry-After", "Retry-After-Ms", "OpenAI-Version", "OpenAI-Poll-After-Ms", "X-Should-Retry"} {
+	for _, k := range []string{ai.ProtocolHeader, ai.OmittedHeader, ai.EffortHeader, "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Retry-After", "Retry-After-Ms", "OpenAI-Version", "OpenAI-Poll-After-Ms", "X-Should-Retry"} {
 		if v := res.Header.Get(k); v != "" {
 			c.Header(k, v)
 		}
@@ -213,6 +214,9 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 		return
 	}
 	if res.StatusCode >= 300 {
+		if res.Header.Get(ai.ProtocolHeader) == "responses" {
+			x.Endpoint = "/responses"
+		}
 		upstreamFailure(c, out.Data, origin, x.Endpoint)
 		return
 	}

@@ -11,9 +11,9 @@ import (
 // Rejection contains only local messages and known protocol field names.
 // Upstream messages may quote credentials, tool arguments or prompt text.
 type Rejection struct {
-	Code, Param, Hint string
-	replacement       string
-	tryLow            bool
+	Code, Param, Hint       string
+	replacement             string
+	tryLow, defaultConflict bool
 }
 
 type problem struct {
@@ -130,6 +130,7 @@ func describe(r io.Reader) Rejection {
 				fallback.replacement = disableReasoning
 				fallback.Hint = "上游要求函数工具调用使用 reasoning_effort=none，请核对模型的工具支持"
 			} else if toolConflict {
+				fallback.defaultConflict = strings.HasPrefix(normalized, "function tools conflict with the default ") && p.Param == "reasoning_effort"
 				fallback.replacement = defaultToolEffort
 				fallback.Hint = "Chat 函数工具与推理强度冲突，请使用模型默认值"
 			} else if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {

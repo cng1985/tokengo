@@ -113,6 +113,7 @@ type LogoutRequest struct {
 }
 type ModelsResponse struct{ Models []ModelSimple }
 type ProxyRequest struct {
+	allowBridge                    bool
 	BindingID                      uint
 	Method, Endpoint, Alias, Query string
 	Headers                        http.Header

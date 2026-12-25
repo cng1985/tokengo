@@ -15,6 +15,7 @@ import (
 )
 
 type Request struct {
+	CheckResponses           func(context.Context) bool
 	Trace, PersonalTrace     *Trace
 	Endpoint, BaseURL, Model string
 	Method, Query            string
@@ -45,7 +46,7 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	// An upstream may validate one field per 400. Both token-limit names
 	// share a single correction to prevent oscillation between names.
 	var omitted []string
-	var renamedLimit, usedToolDefault bool
+	var renamedLimit, usedToolDefault, bridged bool
 	var adjustedEffort string
 	for attempt := 0; ; attempt++ {
 		var start time.Time
@@ -69,6 +70,13 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		if len(omitted) > 0 {
 			res.Header.Set(OmittedHeader, strings.Join(omitted, ", "))
 		}
+		res.Header.Del(ProtocolHeader)
+		if bridged {
+			res.Header.Set(ProtocolHeader, "responses")
+			if res.StatusCode == http.StatusOK {
+				return convertResponse(res, x.Model, string(x.Body["stream"]) == "true")
+			}
+		}
 		switch res.StatusCode {
 		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotFound:
 		default:
@@ -87,6 +95,20 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, Rejection{Code: "upstream_not_found"}, nil
 		}
 		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" {
+			if reason.defaultConflict && x.Body["reasoning_effort"] == nil && res.StatusCode == 400 && x.CheckResponses != nil && ctx.Err() == nil {
+				body := responsesBody(x.Body)
+				if body == nil {
+					reason.Hint = "当前 Chat 参数无法安全转换为 Responses，请检查工具和消息格式"
+					return res, reason, nil
+				}
+				if !x.CheckResponses(ctx) {
+					reason.Hint = "默认推理与工具冲突，Responses 函数工具验证未通过，请检查模型支持及调试日志"
+					return res, reason, nil
+				}
+				x.Body, x.Endpoint, bridged = body, "/responses", true
+				autoUsage = false
+				continue
+			}
 			if usedToolDefault {
 				reason.Hint = "已省略 reasoning_effort 使用模型默认值，仍有冲突，请核对该模型是否支持 Chat 函数工具"
 				return res, reason, nil

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -150,6 +151,7 @@ func (t *Trace) parameters(x Request, client bool) json.RawMessage {
 }
 
 type traceBody struct {
+	mu sync.Mutex
 	io.ReadCloser
 	buffer []byte
 	entry  Attempt
@@ -161,6 +163,8 @@ type traceBody struct {
 
 func (b *traceBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if !b.binary {
 		take := min(n, b.trace.limit()-len(b.buffer))
 		b.buffer = append(b.buffer, p[:take]...)
@@ -172,6 +176,8 @@ func (b *traceBody) Read(p []byte) (int, error) {
 }
 func (b *traceBody) Close() error {
 	err := b.ReadCloser.Close()
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.entry.Elapsed = time.Since(b.entry.At).Milliseconds()
 	switch {
 	case b.binary:

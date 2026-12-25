@@ -192,12 +192,18 @@ func (g *Resource) Forward(ctx context.Context, x ProxyRequest) (response.Respon
 		return empty, e
 	}
 	result := response.OK(ProxyResponse{Provider: m.Provider, Alias: m.Alias})
-	upstream, rejection, e := ai.Send(ctx, g.client, ai.Request{
+	request := ai.Request{
 		Trace:         g.debug.trace(ctx, m, x),
 		PersonalTrace: g.personal.trace(ctx, m, x),
 		Method:        x.Method, Form: x.Form, Raw: x.Raw, Headers: x.Headers, Query: x.Query,
 		Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body,
-	})
+	}
+	if x.Endpoint == "/chat/completions" && x.allowBridge && ai.Allowed(domain.From(ctx).APILevel, "POST", "/responses") {
+		request.CheckResponses = func(ctx context.Context) bool {
+			return g.checkResponses(ctx, m, request)
+		}
+	}
+	upstream, rejection, e := ai.Send(ctx, g.client, request)
 	if e != nil {
 		return result, failure{502, "无法连接上游服务"}
 	}

@@ -101,3 +101,9 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 ## 工具调用默认推理强度
 - [x] 明确报告函数工具与指定推理强度冲突时，只移除 reasoning_effort。保持 Chat 路径、工具、消息和其他参数。
 - [x] 覆盖 minimal → low → 省略 temperature → 省略 reasoning_effort，检查响应头、默认值仍冲突时停止、非工具和非 Chat 请求不受影响。
+
+## Chat 工具冲突自动转换
+- 使用固定函数验证 Responses。仅在默认推理冲突、协议字段可映射且验证成功时发送转换后的请求。
+- 空输出、错误函数、缺失调用 ID 或探测失败时不转发业务输入。不同项目隔离缓存，并发只探测一次。
+- 检查 Chat 普通和流式返回、并行工具参数分片、工具结果回传、结束原因、流中断以及用量归属。
+- 真实上游可在「测试配置」选择「函数工具 · Responses」，再从客户端调用 Chat 并检查同一请求 ID 的最终状态。
