@@ -163,8 +163,7 @@ watch([days, page, view, selected], load, { immediate: true });
         </button>
       </div>
       <small
-        >仅统计启用后服务商报告的用量。流式 API 请设置
-        stream_options.include_usage 为 true。实际费用以服务商账单为准。</small
+        >流式聊天已自动请求用量。未报告的请求只计次数，实际费用以服务商账单为准。</small
       >
     </template>
   </article>

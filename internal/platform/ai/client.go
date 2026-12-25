@@ -34,6 +34,8 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		original = x.Trace.parameters(x, true)
 	}
 	adaptFunctionTools(x.Endpoint, x.Body)
+	originalOptions := x.Body["stream_options"]
+	autoUsage := requestStreamUsage(x.Endpoint, x.Body)
 	// An upstream may validate one field per 400. Both token-limit names
 	// share a single correction to prevent oscillation between names.
 	var omitted []string
@@ -81,7 +83,19 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 				reason.Hint = "本次转发未包含 reasoning_effort，上游仍报告此字段，请核对请求调试中的上游响应与模型要求"
 			}
 		}
-		if attempt >= 3 || ctx.Err() != nil || res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" {
+		if attempt >= 3 || ctx.Err() != nil {
+			return res, reason, nil
+		}
+		if autoUsage && reason.Param == "stream_options" && (res.StatusCode == 400 || res.StatusCode == 422) {
+			if originalOptions == nil {
+				delete(x.Body, "stream_options")
+			} else {
+				x.Body["stream_options"] = originalOptions
+			}
+			autoUsage = false
+			continue
+		}
+		if res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" {
 			return res, reason, nil
 		}
 		rename := reason.replacement == "max_tokens" || reason.replacement == "max_completion_tokens"

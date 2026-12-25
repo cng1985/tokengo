@@ -40,3 +40,6 @@
 
 ## 函数工具调用
 代理支持 Chat Completions 与 Responses 函数工具调用，配置页可分别测试。
+
+## 流式代理用量
+流式 Chat 和 Completions 自动获取服务商用量，按代理密钥统计。

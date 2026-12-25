@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -163,6 +164,7 @@ func upstreamFailure(c *gin.Context, result ProxyResponse, source, endpoint stri
 func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 	start := time.Now()
 	ctx := c.Request.Context()
+	clientOptions := x.Body["stream_options"]
 	out, err := g.Forward(ctx, x)
 	var obs usage.Observer
 	success := false
@@ -254,6 +256,12 @@ func (g *Gateway) relay(c *gin.Context, origin string, x ProxyRequest) {
 		c.Header("Content-Type", typ)
 	}
 	c.Status(res.StatusCode)
+	// Send modifies options only for the upstream. Do not expose its extra
+	// usage-only chunk to clients expecting a choice on every data event.
+	if obs.Stream && !bytes.Equal(clientOptions, x.Body["stream_options"]) {
+		success = relayMeteredStream(c.Writer, res.Body, &obs)
+		return
+	}
 	buf := make([]byte, 32768)
 	for {
 		n, e := res.Body.Read(buf)

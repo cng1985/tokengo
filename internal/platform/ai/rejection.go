@@ -64,6 +64,10 @@ func describe(r io.Reader) Rejection {
 	}
 	// Only report recognized field names, never values or arbitrary error text.
 	param := strings.TrimSpace(strings.ToLower(p.Param))
+	if param == "stream_options.include_usage" || param == "include_usage" ||
+		(param == "" && (strings.Contains(msg, "'stream_options.include_usage'") || strings.Contains(msg, `"stream_options.include_usage"`))) {
+		param = "stream_options"
+	}
 	if param == "" && effortRejection.MatchString(msg) {
 		param = "reasoning_effort"
 	}

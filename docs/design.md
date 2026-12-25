@@ -31,3 +31,6 @@ GET /api/admin/debug 查询，POST /api/admin/debug 开启或关闭。复用会�
 
 ## 函数工具调用
 在 ai.Send 捕获原请求后、首次发送前，仅为 Chat 和 Responses 适配明确的 function 工具及具名 tool_choice 的嵌套或扁平格式。保留原生、扩展和歧义字段。响应和 SSE 原样转发。探测用固定函数 tokengo_probe，验证调用标识、名称及 JSON 参数，不运行模型产生的代码。
+
+## 流式代理用量
+在保存调试原文之后为流式 Chat 和 Completions 合并 include_usage。400 或 422 明确拒绝时仅回退自动修改，沿用总尝试上限。按行观察 SSE，先计量再过滤客户端未订阅的独立用量块。保留工具增量、结束标记和原有选项。
