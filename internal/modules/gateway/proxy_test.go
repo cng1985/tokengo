@@ -124,6 +124,15 @@ func TestGateway(t *testing.T) {
 	key = issue(a)
 	call("POST", "/api/admin/users/2", admin, `{"Disabled":true}`, 200)
 	call("GET", "/v1/models", key, "", 401)
+	call("GET", "/api/admin/users?status=bad", admin, "", 400)
+	call("GET", "/api/admin/users?status=disabled", b, "", 403)
+	for query, want := range map[string]int{"status=disabled": 1, "status=active": 2, "status=active&q=alice": 0, "status=disabled&q=alice": 1, "q=alice": 1} {
+		var result AccountListResponse
+		raw := call("GET", "/api/admin/users?"+query, admin, "", 200)
+		if json.Unmarshal([]byte(raw), &result) != nil || result.Summary.Total != 3 || result.Summary.Disabled != 1 || result.Total != int64(want) || len(result.Users) != want {
+			t.Errorf("invalid account summary or filter for %s", query)
+		}
+	}
 	call("GET", "/api/me", a, "", 401)
 	call("POST", "/api/admin/users/2", admin, `{"Disabled":false}`, 200)
 	call("GET", "/api/me", a, "", 401)

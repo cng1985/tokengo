@@ -115,7 +115,7 @@ func (g *Resource) Accounts(ctx context.Context, x AccountSearch) (response.Resp
 	if x.Page < 1 {
 		x.Page = 1
 	}
-	if x.Page > 1000000 || len(x.Query) > 254 {
+	if x.Page > 1000000 || len(x.Query) > 254 || (x.Status != "" && x.Status != "active" && x.Status != "disabled") {
 		return empty, invalid
 	}
 	out, e := g.accounts(ctx, x)

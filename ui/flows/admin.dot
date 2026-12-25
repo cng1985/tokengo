@@ -1,0 +1,11 @@
+digraph G {
+ graph[rankdir=TB,pad=.3,dpi=145,bgcolor="#f5f8ff"]
+ node[shape=box,style="rounded,filled",fillcolor=white,color="#4681db",fontname="Noto Sans CJK SC",margin=".2,.14"]
+ edge[color="#416ac3"]
+ "管理员登录" -> "管理中心 · 侧栏或移动抽屉" -> {"用户管理" "Token 统计" "操作日志" "请求调试"}
+ "用户管理" -> "状态与账号筛选 · 分页" -> "确认启用或停用普通账号" -> "刷新统计与列表"
+ "用户管理" -> "请求调试" [label=" 传入用户编号",fontname="Noto Sans CJK SC"]
+ "Token 统计" -> {"按模型" "按密钥"}
+ "操作日志" -> "最近 100 条记录"
+ "请求调试" -> "限时开启 · 关闭清空"
+}

@@ -34,3 +34,6 @@ GET /api/admin/debug 查询，POST /api/admin/debug 开启或关闭。复用会�
 
 ## 流式代理用量
 在保存调试原文之后为流式 Chat 和 Completions 合并 include_usage。400 或 422 明确拒绝时仅回退自动修改，沿用总尝试上限。按行观察 SSE，先计量再过滤客户端未订阅的独立用量块。保留工具增量、结束标记和原有选项。
+
+## 后台管理布局
+复用 Vue Router 的 URL hash 标记管理模块，保留 /admin/ 和现有鉴权。GET /api/admin/users 接受 status=active 或 disabled，total 为匹配量，summary 按全站聚合。独立读取 /health/ready 显示就绪状态。

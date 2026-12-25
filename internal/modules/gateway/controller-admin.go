@@ -31,7 +31,7 @@ func (g *Gateway) admin(a *gin.RouterGroup) {
 	b.GET("/usage", permit(auth.ReadUsage), g.stats(true))
 	b.GET("/users", func(c *gin.Context) {
 		page, _ := strconv.Atoi(c.Query("page"))
-		send[AccountListResponse](c)(g.Accounts(c.Request.Context(), AccountSearch{c.Query("q"), page}))
+		send[AccountListResponse](c)(g.Accounts(c.Request.Context(), AccountSearch{Query: c.Query("q"), Page: page, Status: c.Query("status")}))
 	})
 	b.POST("/users/:id", func(c *gin.Context) {
 		id, e := strconv.ParseUint(c.Param("id"), 10, 63)

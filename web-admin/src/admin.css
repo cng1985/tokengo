@@ -1,0 +1,534 @@
+.console {
+  --el-color-primary: #185ef6;
+  --el-color-danger: #d8393d;
+  --blue: #155df6;
+  --line: #dfe5ef;
+  --side: 228px;
+  font:
+    14px/1.55 Inter,
+    Arial,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  background: #f1f5fb;
+  color: #182238;
+  min-height: 100dvh;
+}
+.console.collapsed {
+  --side: 74px;
+}
+.console .rail {
+  background: #fff;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 22px;
+  height: 100dvh;
+}
+.console aside.rail {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: var(--side);
+  z-index: 10;
+}
+.console .brand,
+.console .topbar,
+.console .profile,
+.console .account,
+.console .metric,
+.console .pager,
+.console .toolbar,
+.console .toolbar form,
+.console .service,
+.console .state {
+  display: flex;
+  align-items: center;
+}
+.console .brand {
+  padding: 0 13px;
+  height: 78px;
+  gap: 10px;
+  font-size: 26px;
+  font-weight: 760;
+  letter-spacing: -0.8px;
+  color: #141d32;
+}
+.console .brand svg {
+  color: var(--blue);
+  width: 32px;
+  height: 32px;
+  stroke-width: 2.8;
+}
+.console .section-label {
+  color: #657288;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 26px 14px 12px;
+}
+.console .rail nav {
+  margin: 0;
+  border: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+.console .rail nav button {
+  border: 0;
+  border-radius: 8px;
+  justify-content: flex-start;
+  padding: 12px 15px;
+  gap: 14px;
+  font-size: 15px;
+  color: #324057;
+  font-weight: 500;
+}
+.console .rail nav svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.console .rail nav button:hover {
+  background: #f3f6fa;
+}
+.console .rail nav button[aria-current] {
+  color: var(--blue);
+  background: #e7f0ff;
+  font-weight: 600;
+}
+.console .service {
+  margin: auto 0 0;
+  padding: 15px 15px 0;
+  gap: 10px;
+  border-top: 1px solid #edf0f6;
+  color: #46546b;
+  font-size: 13px;
+}
+.console .service i,
+.console .state i {
+  display: block;
+  border-radius: 50%;
+  background: #0bb471;
+  width: 9px;
+  height: 9px;
+}
+.console .offline i {
+  background: #fb8a21;
+}
+.console.collapsed aside :is(span, .section-label) {
+  display: none;
+}
+.console.collapsed aside :is(.brand, .service, nav button) {
+  padding-inline: 0;
+  justify-content: center;
+}
+.console.collapsed aside nav {
+  margin-top: 58px;
+}
+.console .workspace {
+  margin-left: var(--side);
+}
+.console .topbar {
+  height: 62px;
+  position: sticky;
+  top: 0;
+  background: white;
+  border-bottom: 1px solid var(--line);
+  padding: 0 28px;
+  gap: 16px;
+  z-index: 8;
+}
+.console .topbar button {
+  color: #344156;
+}
+.console .topbar button:hover {
+  color: var(--blue);
+}
+.console .menu-toggle {
+  border-right: 1px solid #dfe4ed;
+  padding-right: 18px;
+}
+.console .menu-toggle svg {
+  width: 21px;
+  height: 21px;
+}
+.console .crumb {
+  color: #65738b;
+}
+.console .crumb span {
+  color: #adb7c7;
+  margin-left: 12px;
+}
+.console .profile {
+  margin-left: auto;
+  gap: 10px;
+  min-width: 0;
+}
+.console .profile span + span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .logout {
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+}
+.console .avatar {
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  background: #4946df;
+  color: white;
+  font-weight: 500;
+}
+.console main {
+  width: 100%;
+  margin: auto;
+  max-width: 1680px;
+  padding: 28px 30px 42px;
+}
+.console h1 {
+  font-size: 28px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  margin: 0 0 22px;
+  color: #10192b;
+}
+.console .summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.console article,
+.console .metric {
+  margin: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 5px #2b446004;
+  padding: 22px;
+}
+.console .metric {
+  padding: 21px 24px;
+  gap: 19px;
+  color: #4a5870;
+}
+.console .metric > span {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  color: #185ef6;
+  background: #e6efff;
+}
+.console .metric svg {
+  width: 29px;
+  height: 29px;
+}
+.console .metric:nth-child(2) > span {
+  color: #079e69;
+  background: #daf9ee;
+}
+.console .metric:nth-child(3) > span {
+  color: #ef770d;
+  background: #fff0dd;
+}
+.console .metric strong {
+  display: block;
+  font-size: 30px;
+  line-height: 1.14;
+  margin-top: 5px;
+  color: #10192b;
+  font-variant-numeric: tabular-nums;
+}
+.console h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.console .toolbar,
+.console .pager {
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.console .toolbar form {
+  gap: 10px;
+}
+.console .toolbar .el-input {
+  width: 246px;
+  --el-input-height: 37px;
+}
+.console .toolbar :is(.el-input__wrapper, select, .el-button, .reload) {
+  border-radius: 7px;
+  height: 37px;
+}
+.console .toolbar :is(select, .reload) {
+  background: white;
+  border: 1px solid #d5dce7;
+  width: auto;
+  padding: 0 10px;
+  margin: 0;
+}
+.console .toolbar .reload {
+  color: #485671;
+  width: 37px;
+}
+.console .toolbar .reload:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.console .toolbar .el-button {
+  padding: 0 22px;
+}
+.console .el-table {
+  --el-table-header-bg-color: #f1f5fc;
+  --el-table-header-text-color: #44516a;
+  --el-table-text-color: #212c41;
+  --el-table-border-color: #e7ecf4;
+  --el-table-row-hover-bg-color: #f7faff;
+  border-radius: 7px 7px 0 0;
+}
+.console .el-table td.el-table__cell {
+  height: 54px;
+}
+.console .el-table th.el-table__cell {
+  height: 44px;
+  font-weight: 600;
+}
+.console .el-table .cell {
+  padding: 0 15px;
+}
+.console .el-button.is-link + .el-button.is-link {
+  margin-left: 12px;
+  border-left: 1px solid #dce2ed;
+  border-radius: 0;
+  padding-left: 15px;
+}
+.console .account {
+  gap: 10px;
+  white-space: nowrap;
+}
+.console .color0,
+.console .color1 {
+  color: #205bd2;
+  background: #e1ecff;
+}
+.console .color2 {
+  color: #6b47c5;
+  background: #efe7ff;
+}
+.console .color3 {
+  color: #067c75;
+  background: #d6f4f1;
+}
+.console .color4 {
+  color: #b46616;
+  background: #ffeed6;
+}
+.console .state {
+  gap: 8px;
+}
+.console .pager {
+  margin-top: 20px;
+  color: #63718a;
+}
+.console .el-pagination {
+  margin: 0;
+  --el-pagination-button-bg-color: white;
+}
+.console .el-pagination.is-background :is(button, li) {
+  border: 1px solid #dae2ef;
+  border-radius: 6px;
+  background: white;
+}
+.console .el-pagination.is-background li.is-active {
+  background: var(--blue);
+  color: white;
+}
+.console .drawer {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  width: 245px;
+  max-height: none;
+  height: 100dvh;
+  color: inherit;
+}
+.console .drawer::backdrop {
+  background: #111c3655;
+}
+.console .drawer .brand button {
+  margin-left: auto;
+}
+.console .drawer .brand button svg {
+  width: 19px;
+  height: 19px;
+  color: #66748a;
+}
+.console .debug h3 {
+  margin: 0;
+}
+.console .debug .bar label {
+  margin: 0;
+}
+.console .debug input[type="checkbox"] {
+  height: 18px;
+  width: 17px;
+  margin: 0;
+}
+@media (max-width: 1100px) {
+  .console {
+    --side: 198px;
+  }
+  .console main {
+    padding: 22px 18px;
+  }
+  .console .metric {
+    padding: 16px;
+    gap: 12px;
+  }
+  .console .metric > span {
+    width: 46px;
+    height: 46px;
+  }
+}
+@media (max-width: 800px) {
+  .console aside.rail {
+    display: none;
+  }
+  .console .workspace {
+    margin: 0;
+  }
+  .console .topbar {
+    padding: 0 16px;
+    gap: 12px;
+    height: 55px;
+  }
+  .console .topbar strong {
+    white-space: nowrap;
+  }
+  .console .crumb {
+    display: none;
+  }
+  .console main {
+    padding: 18px 12px;
+  }
+  .console h1 {
+    font-size: 23px;
+    margin-bottom: 15px;
+  }
+  .console article {
+    padding: 15px 12px;
+  }
+  .console .summary {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .console .metric {
+    padding: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .console .metric > span {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+  }
+  .console .metric svg {
+    width: 18px;
+    height: 18px;
+  }
+  .console .metric strong {
+    font-size: 23px;
+    overflow-wrap: anywhere;
+  }
+  .console .metric > div {
+    max-width: 100%;
+  }
+  .console .toolbar form {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .console .toolbar .el-input {
+    width: 100%;
+    flex: 1 1 200px;
+  }
+  .console .toolbar .el-input:only-of-type {
+    min-width: 0;
+  }
+  .console .pager {
+    font-size: 12px;
+    gap: 8px;
+  }
+  .console .el-pagination.is-background :is(button, li) {
+    min-width: 26px;
+    margin: 0 2px;
+  }
+  .console .el-table .cell {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 540px) {
+  .console .toolbar .el-input {
+    flex-basis: 100%;
+  }
+  .console .toolbar select {
+    flex: 1;
+  }
+  .console .profile span + span {
+    display: none;
+  }
+}
+
+.compact-users {
+  display: none;
+}
+@media (max-width: 640px) {
+  .console .account-table {
+    display: none;
+  }
+  .console .compact-users {
+    display: block;
+    margin-top: 16px;
+  }
+  .compact-user {
+    padding: 14px 0;
+    border-block-start: 1px solid #e6ebf5;
+  }
+  .compact-line {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .compact-line b {
+    overflow-wrap: anywhere;
+  }
+  .compact-line .state {
+    flex: none;
+    font-size: 13px;
+  }
+  .compact-line + .compact-line {
+    margin-top: 5px;
+    font-size: 13px;
+    color: #546581;
+  }
+  .compact-line button {
+    min-height: 32px;
+  }
+  .compact-user small {
+    color: #63718a;
+    font-size: 12px;
+  }
+  .console .pager {
+    margin-top: 5px;
+  }
+}

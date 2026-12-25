@@ -153,6 +153,7 @@ onMounted(() => {
       >
     </section>
   </div>
+  <Dashboard v-else-if="admin" :me="me" @logout="run(logout)" />
   <template v-else>
     <header>
       <div class="logo"><Layers /> TokenGo</div>

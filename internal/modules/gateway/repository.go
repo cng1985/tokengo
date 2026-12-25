@@ -95,7 +95,16 @@ func (r *Repository) profile(ctx context.Context) (ProfileResponse, error) {
 }
 func (r *Repository) accounts(ctx context.Context, x AccountSearch) (AccountListResponse, error) {
 	var out AccountListResponse
-	q := r.db.WithContext(ctx).Model(&User{}).Where("email LIKE ?", "%"+x.Query+"%")
+	if e := r.db.WithContext(ctx).Model(&User{}).Select("COUNT(*) AS total, COUNT(CASE WHEN disabled THEN 1 END) AS disabled").Scan(&out.Summary).Error; e != nil {
+		return out, e
+	}
+	q := r.db.WithContext(ctx).Model(&User{})
+	if x.Query != "" {
+		q = q.Where("email LIKE ?", "%"+x.Query+"%")
+	}
+	if x.Status != "" {
+		q = q.Where("disabled = ?", x.Status == "disabled")
+	}
 	if e := q.Count(&out.Total).Error; e != nil {
 		return out, e
 	}

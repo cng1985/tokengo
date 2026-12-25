@@ -24,8 +24,9 @@ type AccountSimple struct {
 	CreatedAt       time.Time
 }
 type AccountSearch struct {
-	Query string
-	Page  int
+	Status string
+	Query  string
+	Page   int
 }
 type AccountStatusRequest struct {
 	ID       uint `json:"-"`
@@ -36,10 +37,15 @@ type AuditSimple struct {
 	Action     string
 	CreatedAt  time.Time
 }
+type AccountSummary struct {
+	Total    int64 `json:"total"`
+	Disabled int64 `json:"disabled"`
+}
 type AccountListResponse struct {
-	Users  []AccountSimple `json:"users"`
-	Events []AuditSimple   `json:"events"`
-	Total  int64           `json:"total"`
+	Summary AccountSummary  `json:"summary"`
+	Users   []AccountSimple `json:"users"`
+	Events  []AuditSimple   `json:"events"`
+	Total   int64           `json:"total"`
 }
 type ModelRequest struct {
 	ID                         uint

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, onMounted, onUnmounted, ref } from "vue";
+import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 const props = defineProps({ target: String });
 const { api, run, busy } = inject("app");
 const user = ref(props.target),
@@ -49,7 +49,11 @@ function start() {
     content: content.value,
   });
 }
-onMounted(() => update());
+onMounted(() => {
+  // Session restoration can still hold the shared action lock on a deep link.
+  if (!busy.value) update();
+  else watch(busy, () => update(), { once: true });
+});
 onUnmounted(() => {
   disposed = true;
   clearTimeout(timer);
