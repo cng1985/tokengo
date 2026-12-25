@@ -206,13 +206,23 @@ Chat Completions 的 Base URL 填 `https://你的域名/v1`，开启「完整 UR
 
 从 1.3.2 起，Chat Completions 原样发送 reasoning_effort。如果上游 HTTP 400 明确拒绝这个可选字段，网关只移除该字段，使用同一模型的默认推理强度再试一次。默认强度可能改变推理用量和延迟。响应头 X-TokenGo-Omitted-Parameter 会标明省略的字段。从 1.4.1 起，上游逐个报错时，输出上限改名、移除非流式请求的 stream_options、移除 reasoning_effort 各最多执行一次。最多四次上游尝试，统计按一次请求记录。重复报错、字段不在请求中或提示不明确时停止。Responses 接口不做此转换。
 
-从 1.8.2 起，Chat 函数工具请求遇到 HTTP 400，错误参数虽然是 `reasoning_effort`，但上游明确要求省略 `temperature` 使用默认采样时，网关仅移除 `temperature` 重试，保留当前推理强度与工具。响应头 `X-TokenGo-Omitted-Parameter` 会标记实际省略的字段。若请求本来就未传该字段或上游重复报错，请核对模型是否支持 Chat 工具调用及 Responses 接口。不会自动切换接口。
+从 1.8.2 起，Chat 函数工具请求遇到 HTTP 400（1.9.0 同时识别 default 和 requested 两种措辞），错误参数虽然是 `reasoning_effort`，但上游明确要求省略 `temperature` 使用默认采样时，网关仅移除 `temperature` 重试，保留当前推理强度与工具。响应头 `X-TokenGo-Omitted-Parameter` 会标记实际省略的字段。若请求本来就未传该字段或上游重复报错，请核对模型是否支持 Chat 工具调用及 Responses 接口。不会自动切换接口。
 
 从 1.8.1 起，Chat Completions 首次保留客户端的 `reasoning_effort=minimal`。上游 HTTP 400 明确拒绝这个值且没有列出排除 low 的取值范围时，网关先改用 `low` 重试一次。响应头 `X-TokenGo-Reasoning-Effort: low` 表示已调整。low 仍会使用推理 Token。若上游完全不支持这个字段，仍按原规则省略。调试记录可对照原始参数与每次转发值。
 
 从 1.5.1 起，如果 Chat 请求包含函数工具，且上游 HTTP 400 明确提示函数工具与推理冲突并要求设置 `reasoning_effort=none`，网关会显式关闭本次请求的推理并重试，响应头为 `X-TokenGo-Reasoning-Effort: none`。仍然最多发送四次，保留工具和消息，不自动切换接口。旧版 Trae 配置可直接传 `"reasoning_effort":"none"` 和 `max_completion_tokens`。省略字段会启用模型默认值。如果需要跨工具轮次保留推理，请先确认模型支持 Responses 接口。
 
-## 请求调试（1.4.0）
+## 个人调试日志（1.9.0）
+
+1. 登录用户端，选择「调试日志 → 开启详细日志 15 分钟」，确认后重新发送请求。
+2. 点击「刷新记录」，按请求 ID 筛选并展开各次尝试。查看客户端参数、实际转发参数及上游 JSON 或 SSE 事件。失败记录显示上游 error.message。历史记录中的「已隐藏」无法还原。
+3. 点击「关闭并清空」立即停止本人采集。切换标签或退出登录不会立即停止账号采集，到期或重启时自动清空。其他已打开的页面需刷新。
+
+仅登录会话可通过 GET /api/debug 查看本人日志，POST /api/debug 提交 `{"enabled":true}` 或 `{"enabled":false}` 控制采集。代理密钥不能读取日志。个人与管理员的开关、内容权限和记录相互独立。开关操作写审计，正文不写入数据库。
+
+仅采集开启后发往上游的常用 HTTP 推理 POST，不含本地拒绝和 WebSocket。每个进程同时最多开启 32 个个人窗口。每个账号最近 50 次尝试、总计 8 MiB，以先达到的上限为准。每段最多 1 MiB，超大 JSON 省略，SSE 保留前部完整事件。请求头、凭证、文件、二进制、工具 arguments 等敏感字段不展示。请用测试数据并通过 HTTPS 访问。
+
+## 管理员请求调试（1.4.0）
 
 1. 登录管理端，在「用户管理」目标账号旁点击「调试」，或在「请求调试」填写用户 ID。
 2. 点击「开启 15 分钟」。默认仅查看脱敏参数和响应结构。需要查看提示词、回复和上游错误详情时，先确认已获授权，勾选「包含对话正文和错误详情」，使用测试数据复现。

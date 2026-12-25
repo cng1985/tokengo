@@ -92,3 +92,8 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 ## 工具调用默认采样
 - [x] 复现上游标记 reasoning_effort 但明确要求省略 temperature 的错误。只移除 temperature，保留 top_p、推理强度、工具和消息。
 - [x] 验证输出上限、minimal 和采样冲突连续修复，最多四次尝试。检查未传 temperature、非工具请求、重复错误及 Responses 不重试。
+
+## 个人调试日志
+- [x] 本人登录会话可开启与清空，拒绝外部用户编号和代理密钥。两位用户和管理员同时调试时内容权限与记录独立。
+- [x] 验证 32 KiB 以上的错误消息、SSE 回包、在途请求失效、时间与容量限制、重启清空及凭证过滤。
+- [x] SDK 按 minimal 不受支持、requested 推理与函数工具冲突、保留 low 省略 temperature 的顺序回放。用户端按请求 ID 筛选，能看到两次上游错误原文。

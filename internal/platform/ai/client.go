@@ -15,7 +15,7 @@ import (
 )
 
 type Request struct {
-	Trace                    *Trace
+	Trace, PersonalTrace     *Trace
 	Endpoint, BaseURL, Model string
 	Method, Query            string
 	Headers                  http.Header
@@ -29,9 +29,15 @@ const EffortHeader = "X-TokenGo-Reasoning-Effort"
 const OmittedHeader = "X-TokenGo-Omitted-Parameter"
 
 func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, Rejection, error) {
-	var original json.RawMessage
-	if x.Trace != nil {
-		original = x.Trace.parameters(x, true)
+	// Each window applies its own content policy, even when both are active.
+	traces := [2]*Trace{x.Trace, x.PersonalTrace}
+	var original [2]json.RawMessage
+	var capture int
+	for i, t := range traces {
+		if t != nil {
+			original[i] = t.parameters(x, true)
+			capture = max(capture, t.limit())
+		}
 	}
 	adaptFunctionTools(x.Endpoint, x.Body)
 	originalOptions := x.Body["stream_options"]
@@ -43,12 +49,14 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	var adjustedEffort string
 	for attempt := 0; ; attempt++ {
 		var start time.Time
-		if x.Trace != nil {
+		if capture > 0 {
 			start = time.Now()
 		}
 		res, err := sendOnce(ctx, client, x)
-		if x.Trace != nil {
-			x.Trace.observe(x, original, attempt+1, start, res)
+		for i, t := range traces {
+			if t != nil {
+				t.observe(x, original[i], attempt+1, start, res)
+			}
 		}
 		if err != nil {
 			return res, Rejection{}, err
@@ -64,12 +72,15 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		switch res.StatusCode {
 		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotFound:
 		default:
-			if x.Trace != nil && res.StatusCode >= 400 {
-				_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, debugLimit+1))
+			if capture > 0 && res.StatusCode >= 400 {
+				_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, int64(capture+1)))
 			}
 			return res, Rejection{}, err
 		}
 		reason := describe(res.Body)
+		if capture > debugLimit {
+			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, int64(capture-debugLimit+1)))
+		}
 		res.Body.Close()
 		res.Body = http.NoBody
 		if res.StatusCode == http.StatusNotFound && reason.Code != "model_not_found" {

@@ -13,7 +13,7 @@ import (
 // Trace exists only for an explicitly selected user's inference requests.
 type Trace struct {
 	RequestID, Provider, Alias string
-	Content                    bool
+	Content, Personal          bool
 	Save                       func(Attempt)
 }
 
@@ -41,11 +41,23 @@ var (
 
 const hidden = "[已隐藏]"
 
-var oversized = json.RawMessage(`"超过 32 KiB，已省略"`)
+func (t *Trace) limit() int {
+	if t.Personal {
+		return 1 << 20
+	}
+	return debugLimit
+}
+
+func (t *Trace) oversized() json.RawMessage {
+	if t.Personal {
+		return json.RawMessage(`"超过 1 MiB，已省略"`)
+	}
+	return json.RawMessage(`"超过 32 KiB，已省略"`)
+}
 
 func (t *Trace) clean(raw []byte, key string) json.RawMessage {
-	if len(raw) > debugLimit {
-		return oversized
+	if len(raw) > t.limit() {
+		return t.oversized()
 	}
 	var value any
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -97,8 +109,8 @@ func (t *Trace) clean(raw []byte, key string) json.RawMessage {
 		return v
 	}
 	b, _ := json.Marshal(filter("", value, 0))
-	if len(b) > debugLimit {
-		return oversized
+	if len(b) > t.limit() {
+		return t.oversized()
 	}
 	return b
 }
@@ -110,8 +122,8 @@ func (t *Trace) parameters(x Request, client bool) json.RawMessage {
 		size := 0
 		for k, v := range x.Body {
 			size += len(k) + len(v)
-			if size > debugLimit {
-				return oversized
+			if size > t.limit() {
+				return t.oversized()
 			}
 		}
 		raw, _ = json.Marshal(x.Body)
@@ -121,8 +133,8 @@ func (t *Trace) parameters(x Request, client bool) json.RawMessage {
 		for k, vs := range x.Form.Value {
 			for _, v := range vs {
 				size += len(k) + len(v)
-				if size > debugLimit {
-					return oversized
+				if size > t.limit() {
+					return t.oversized()
 				}
 			}
 			values[k] = vs
@@ -150,7 +162,7 @@ type traceBody struct {
 func (b *traceBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if !b.binary {
-		take := min(n, debugLimit-len(b.buffer))
+		take := min(n, b.trace.limit()-len(b.buffer))
 		b.buffer = append(b.buffer, p[:take]...)
 		if take < n {
 			b.entry.Truncated = true
@@ -182,7 +194,7 @@ func (b *traceBody) Close() error {
 				continue
 			}
 			total += len(event) + 1
-			if total > debugLimit {
+			if total > b.trace.limit() {
 				b.entry.Truncated = true
 				break
 			}
@@ -190,7 +202,7 @@ func (b *traceBody) Close() error {
 		}
 		b.entry.Response, _ = json.Marshal(events)
 	case b.entry.Truncated:
-		b.entry.Response = oversized
+		b.entry.Response = b.trace.oversized()
 	case len(b.buffer) > 0:
 		b.entry.Response = b.trace.clean(b.buffer, b.key)
 	}
@@ -207,7 +219,7 @@ func (t *Trace) observe(x Request, client json.RawMessage, n int, start time.Tim
 		return
 	}
 	entry.Status = res.StatusCode
-	if res.ContentLength > debugLimit {
+	if res.ContentLength > int64(t.limit()) {
 		entry.Truncated = true
 	}
 	typ := strings.ToLower(res.Header.Get("Content-Type"))

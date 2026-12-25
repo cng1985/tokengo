@@ -13,7 +13,7 @@ import {
 } from "lucide-vue-next";
 import "element-plus/dist/index.css";
 import "./admin.css";
-import Debug from "./Debug.vue";
+import Debug from "../../shared/Debug.vue";
 import AdminUsage from "./AdminUsage.vue";
 import Accounts from "./Accounts.vue";
 defineProps({ me: Object });

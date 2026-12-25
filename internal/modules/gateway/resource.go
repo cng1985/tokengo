@@ -193,8 +193,9 @@ func (g *Resource) Forward(ctx context.Context, x ProxyRequest) (response.Respon
 	}
 	result := response.OK(ProxyResponse{Provider: m.Provider, Alias: m.Alias})
 	upstream, rejection, e := ai.Send(ctx, g.client, ai.Request{
-		Trace:  g.debug.trace(ctx, m, x),
-		Method: x.Method, Form: x.Form, Raw: x.Raw, Headers: x.Headers, Query: x.Query,
+		Trace:         g.debug.trace(ctx, m, x),
+		PersonalTrace: g.personal.trace(ctx, m, x),
+		Method:        x.Method, Form: x.Form, Raw: x.Raw, Headers: x.Headers, Query: x.Query,
 		Endpoint: x.Endpoint, BaseURL: g.providers[m.Provider], Key: key, Model: m.Name, Body: x.Body,
 	})
 	if e != nil {

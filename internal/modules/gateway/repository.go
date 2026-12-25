@@ -172,3 +172,9 @@ func (r *Repository) debugAudit(ctx context.Context, x DebugRequest) error {
 		return tx.Select("id").Where("id=? AND disabled=?", x.UserID, false).Take(&User{}).Error
 	})
 }
+
+func (r *Repository) personalDebugAudit(ctx context.Context, action string) error {
+	return r.change(ctx, action, func(tx *gorm.DB) error {
+		return tx.Select("id").Where("id=? AND disabled=?", domain.From(ctx).ActorID, false).Take(&User{}).Error
+	})
+}

@@ -55,6 +55,11 @@ func (w *debugWindow) reset(user uint, content bool, duration time.Duration) {
 		}
 	})
 }
+func (w *debugWindow) active() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return time.Now().UnixMilli() < w.state.Expires
+}
 func (w *debugWindow) snapshot() DebugResponse {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -81,10 +86,16 @@ func (w *debugWindow) trace(ctx context.Context, m Model, x ProxyRequest) *ai.Tr
 			return
 		}
 		entries := w.state.Entries
-		if len(entries) == 50 {
-			entries = entries[:49]
+		size := attemptSize(entry)
+		keep := 0
+		for _, old := range entries {
+			size += attemptSize(old)
+			if keep >= 49 || size > 8<<20 {
+				break
+			}
+			keep++
 		}
-		w.state.Entries = append([]ai.Attempt{entry}, entries...)
+		w.state.Entries = append([]ai.Attempt{entry}, entries[:keep]...)
 	}}
 }
 

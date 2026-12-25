@@ -3,8 +3,10 @@ import { ref, inject, computed } from "vue";
 import Catalog from "./Catalog.vue";
 import Chat from "./Chat.vue";
 import Probe from "./Probe.vue";
+import Debug from "../../shared/Debug.vue";
 import Usage from "../../shared/Usage.vue";
 import {
+  Bug,
   MessageSquare,
   BarChart3,
   Copy,
@@ -97,6 +99,7 @@ print(response.choices[0].message.content)`,
         '调用示例',
         'AI 对话',
         'Token 统计',
+        '调试日志',
       ]"
       :class="{ on: tab === i }"
       @click="
@@ -105,9 +108,9 @@ print(response.choices[0].message.content)`,
         error = '';
       "
     >
-      <component :is="[Box, KeyRound, Code2, MessageSquare, BarChart3][i]" />{{
-        t
-      }}
+      <component
+        :is="[Box, KeyRound, Code2, MessageSquare, BarChart3, Bug][i]"
+      />{{ t }}
     </button>
   </nav>
   <Catalog
@@ -160,6 +163,7 @@ print(response.choices[0].message.content)`,
     @configure="tab = 0"
   />
   <Usage v-if="tab === 4" :initial-key="usageKey" />
+  <Debug v-if="tab === 5" personal />
   <Probe v-if="probe" :model="probe" @close="probe = null" @chat="openChat" />
   <div class="overlay" v-if="key">
     <article role="dialog">

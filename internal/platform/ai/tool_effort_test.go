@@ -19,6 +19,7 @@ const unsupportedEffort = `{"error":{"param":"reasoning_effort","code":"unsuppor
 
 func TestFunctionToolReasoning(t *testing.T) {
 	const chat = "/chat/completions"
+	requestedConflict := strings.Replace(samplingConflict, "the default 'reasoning_effort'", "the requested 'reasoning_effort'", 1)
 	for _, tc := range []struct {
 		name, endpoint, effort string
 		tools                  bool
@@ -26,6 +27,8 @@ func TestFunctionToolReasoning(t *testing.T) {
 		status, calls          int
 	}{
 		{"sampling", chat, "", true, []string{samplingConflict}, 200, 2},
+		{"requested after minimal", chat, "minimal", true, []string{minimalRejected, requestedConflict}, 200, 3},
+		{"requested explicit", chat, "low", true, []string{requestedConflict}, 200, 2},
 		{"sampling explicit", chat, "high", true, []string{samplingConflict}, 200, 2},
 		{"sampling chain", chat, "minimal", true, []string{limitConflict, minimalRejected, samplingConflict}, 200, 4},
 		{"sampling after none", chat, "", true, []string{toolConflict, samplingConflict}, 200, 3},
@@ -71,7 +74,7 @@ func TestFunctionToolReasoning(t *testing.T) {
 					case limitConflict:
 						want["max_completion_tokens"] = want["max_tokens"]
 						delete(want, "max_tokens")
-					case samplingConflict:
+					case samplingConflict, requestedConflict:
 						delete(want, "temperature")
 					case minimalRejected:
 						want["reasoning_effort"] = "low"
@@ -102,7 +105,7 @@ func TestFunctionToolReasoning(t *testing.T) {
 				t.Fatalf("got HTTP %d after %d calls", res.StatusCode, calls.Load())
 			}
 			wantOmitted := ""
-			if tc.calls > 1 && slices.Contains(tc.errors, samplingConflict) {
+			if tc.calls > 1 && (slices.Contains(tc.errors, samplingConflict) || slices.Contains(tc.errors, requestedConflict)) {
 				wantOmitted = "temperature"
 			}
 			if (tc.name == "sampling missing" || tc.name == "sampling repeats") && !strings.Contains(reason.Hint, "temperature") {

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
-const props = defineProps({ target: String });
-const { api, run, busy } = inject("app");
+const props = defineProps({ target: String, personal: Boolean });
+const { api, run, busy, error } = inject("app");
 const user = ref(props.target),
   content = ref(false),
   state = ref(),
@@ -17,7 +17,7 @@ let timer,
   disposed = false;
 function update(body) {
   run(async () => {
-    const next = await api("admin/debug", body);
+    const next = await api(props.personal ? "debug" : "admin/debug", body);
     if (disposed) return;
     clearTimeout(timer);
     state.value = next;
@@ -36,6 +36,15 @@ function update(body) {
   });
 }
 function start() {
+  if (props.personal) {
+    if (
+      confirm(
+        "开启后，本账号的对话、模型回复和上游错误详情将在服务内存中保留最多 15 分钟。请仅使用测试数据。确认开启？",
+      )
+    )
+      update({ enabled: true });
+    return;
+  }
   if (
     content.value &&
     !confirm(
@@ -62,36 +71,48 @@ onUnmounted(() => {
 <template>
   <article class="debug" v-if="state">
     <div class="bar">
-      <h3>请求调试</h3>
+      <h3>{{ personal ? "个人调试日志" : "请求调试" }}</h3>
       <span :class="{ live: state.user_id }">{{
         state.user_id ? "采集中" : "已关闭"
       }}</span>
       <button :disabled="busy" @click="update()">刷新记录</button>
     </div>
     <template v-if="!state.user_id">
-      <p>
-        从用户管理选择“调试”，或输入用户 ID。仅记录开启后发往上游的 HTTP
-        推理请求，自动重试会逐次显示。
-      </p>
-      <form class="bar" @submit.prevent="start">
-        <input
-          aria-label="用户 ID"
-          placeholder="用户 ID"
-          type="number"
-          min="1"
-          required
-          v-model="user"
-        />
-        <label
-          ><input type="checkbox" v-model="content" />
-          包含对话正文和错误详情</label
-        >
-        <button class="primary" :disabled="busy || !user">开启 15 分钟</button>
-      </form>
+      <template v-if="personal">
+        <p>
+          开启后，重新发起一次对话或代理请求，再点击「刷新记录」。展开每次尝试，即可对照客户端参数、上游请求和响应，查看错误消息。
+        </p>
+        <button class="primary" :disabled="busy" @click="start">
+          开启详细日志 15 分钟
+        </button>
+      </template>
+      <template v-else>
+        <p>
+          从用户管理选择“调试”，或输入用户 ID。仅记录开启后发往上游的 HTTP
+          推理请求，自动重试会逐次显示。
+        </p>
+        <form class="bar" @submit.prevent="start">
+          <input
+            aria-label="用户 ID"
+            placeholder="用户 ID"
+            type="number"
+            min="1"
+            required
+            v-model="user"
+          />
+          <label
+            ><input type="checkbox" v-model="content" />
+            包含对话正文和错误详情</label
+          >
+          <button class="primary" :disabled="busy || !user">
+            开启 15 分钟
+          </button>
+        </form>
+      </template>
     </template>
     <template v-else>
       <p>
-        用户 #{{ state.user_id }} ·
+        {{ personal ? "仅本人请求" : "用户 #" + state.user_id }} ·
         {{ state.content ? "包含正文" : "已隐藏正文" }} ·
         {{ time(state.expires) }} 自动关闭
       </p>
@@ -129,6 +150,12 @@ onUnmounted(() => {
           {{ item.elapsed_ms }} ms
           <small>{{ item.request_id }}</small>
         </summary>
+        <p
+          class="error-message"
+          v-if="item.response?.error?.message && state.content"
+        >
+          {{ item.response.error.message }}
+        </p>
         <p v-if="item.truncated">响应超过采集上限，内容不完整。</p>
         <section
           v-for="(title, field) in {
@@ -144,12 +171,27 @@ onUnmounted(() => {
       </details>
     </template>
     <p class="foot">
-      仅在当前服务内存保留最近 50 次尝试。到期、关闭或重启会清空。每段最多 32
-      KiB，文件和二进制内容不采集。请勿在测试对话中输入敏感信息。
+      仅保留开启后的 HTTP 推理记录。到期、关闭或重启后清空。{{
+        personal
+          ? "最多 50 次尝试或 8 MiB，每段最多 1 MiB。"
+          : "最近 50 次尝试，每段最多 32 KiB。"
+      }}密钥和敏感字段会隐藏，文件和二进制内容不采集。请勿输入真实敏感信息。
     </p>
   </article>
+  <article v-else-if="!error" aria-live="polite">正在读取调试状态…</article>
+  <button v-else :disabled="busy" @click="update()">重新读取调试状态</button>
 </template>
 <style scoped>
+.error-message {
+  color: #a32738;
+  background: #fff3f4;
+  padding: 12px 14px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+.bar h3 {
+  margin: 0;
+}
 .debug {
   overflow-wrap: anywhere;
 }
@@ -220,6 +262,7 @@ pre {
   display: block;
   background: #f6f8fc;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow: auto;
   max-height: 320px;
   padding: 14px;

@@ -166,6 +166,8 @@ func (g *Gateway) Routes(r *gin.Engine) {
 		}
 		send[MutationResponse](c)(g.Delete(c.Request.Context(), DeleteRequest{c.Param("kind"), uint(id)}))
 	})
+	a.GET("/debug", g.myDebug)
+	a.POST("/debug", g.myDebug)
 	a.GET("/usage", g.stats(false))
 	a.POST("/chat", permit(auth.Invoke), g.chat)
 	a.POST("/models/test", permit(auth.Invoke), g.testModel)

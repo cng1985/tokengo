@@ -119,7 +119,8 @@ func describe(r io.Reader) Rejection {
 		case "", "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "unknown_parameter", "invalid_enum_value", "invalid_parameter", "invalid_parameter_value":
 			normalized := strings.ReplaceAll(msg, `"`, "'")
 			normalized = strings.TrimPrefix(normalized, "on this model, ")
-			toolConflict := strings.HasPrefix(normalized, "function tools conflict with the default 'reasoning_effort'")
+			toolConflict := strings.HasPrefix(normalized, "function tools conflict with the default 'reasoning_effort'") ||
+				strings.HasPrefix(normalized, "function tools conflict with the requested 'reasoning_effort'")
 			if toolConflict && strings.Contains(normalized, "sampling defaults, omit 'temperature'") {
 				// The upstream reports reasoning_effort but asks to change sampling.
 				fallback.replacement = omitTemperature
