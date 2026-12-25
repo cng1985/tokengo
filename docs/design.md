@@ -37,3 +37,6 @@ GET /api/admin/debug 查询，POST /api/admin/debug 开启或关闭。复用会�
 
 ## 后台管理布局
 复用 Vue Router 的 URL hash 标记管理模块，保留 /admin/ 和现有鉴权。GET /api/admin/users 接受 status=active 或 disabled，total 为匹配量，summary 按全站聚合。独立读取 /health/ready 显示就绪状态。
+
+## 最低推理强度兼容
+在 Chat HTTP 400 的可选字段修复之前识别 reasoning_effort 的值拒绝。仅当实际转发值为 minimal 且上游未明确排除 low 时尝试 low 一次。响应头标识改写，保持原请求 ID、重试上限与单次计量。

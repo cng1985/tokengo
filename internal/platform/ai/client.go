@@ -39,7 +39,8 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	// An upstream may validate one field per 400. Both token-limit names
 	// share a single correction to prevent oscillation between names.
 	var omitted []string
-	var renamedLimit, forcedNone bool
+	var renamedLimit bool
+	var adjustedEffort string
 	for attempt := 0; ; attempt++ {
 		var start time.Time
 		if x.Trace != nil {
@@ -53,8 +54,8 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, Rejection{}, err
 		}
 		res.Header.Del(EffortHeader)
-		if forcedNone {
-			res.Header.Set(EffortHeader, "none")
+		if adjustedEffort != "" {
+			res.Header.Set(EffortHeader, adjustedEffort)
 		}
 		res.Header.Del(OmittedHeader)
 		if len(omitted) > 0 {
@@ -75,7 +76,11 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, Rejection{Code: "upstream_not_found"}, nil
 		}
 		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" {
-			if forcedNone {
+			if adjustedEffort == "low" && reason.replacement != disableReasoning {
+				reason.Hint = "上游拒绝 minimal 后仍不接受 low，请核对模型支持的推理强度"
+				return res, reason, nil
+			}
+			if adjustedEffort == "none" {
 				reason.Hint = "已按上游要求设置 reasoning_effort=none，仍被拒绝，请核对模型的工具支持"
 				return res, reason, nil
 			}
@@ -98,13 +103,21 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 		if res.StatusCode != http.StatusBadRequest || x.Endpoint != "/chat/completions" {
 			return res, reason, nil
 		}
+		if reason.tryLow {
+			var effort string
+			if json.Unmarshal(x.Body["reasoning_effort"], &effort) == nil && effort == "minimal" {
+				x.Body["reasoning_effort"] = json.RawMessage(`"low"`)
+				adjustedEffort = "low"
+				continue
+			}
+		}
 		rename := reason.replacement == "max_tokens" || reason.replacement == "max_completion_tokens"
 		if (rename && renamedLimit) || !reason.repair(x.Body) {
 			return res, reason, nil
 		}
 		renamedLimit = renamedLimit || rename
 		if reason.replacement == disableReasoning {
-			forcedNone = true
+			adjustedEffort = "none"
 			omitted = slices.DeleteFunc(omitted, func(name string) bool { return name == reason.Param })
 		} else if reason.replacement == "omit" {
 			omitted = append(omitted, reason.Param)

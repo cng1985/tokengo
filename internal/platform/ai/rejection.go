@@ -13,12 +13,28 @@ import (
 type Rejection struct {
 	Code, Param, Hint string
 	replacement       string
+	tryLow            bool
 }
 
 type problem struct {
 	Code    string
 	Param   string
 	Message string
+}
+
+var lowValue = regexp.MustCompile(`\blow\b`)
+
+// Distinguish an unsupported effort value from an unsupported field.
+func rejectsMinimal(code, msg string) bool {
+	if code == "unsupported_parameter" || code == "unknown_parameter" {
+		return false
+	}
+	rejected, supported, listed := strings.Cut(msg, "supported values are")
+	if listed && !lowValue.MatchString(supported) {
+		return false
+	}
+	return code == "unsupported_value" || strings.HasPrefix(rejected, "unsupported value: 'reasoning_effort' does not support 'minimal'") ||
+		strings.HasPrefix(rejected, "'reasoning_effort' does not support 'minimal'")
 }
 
 const disableReasoning = "disable_reasoning"
@@ -106,6 +122,7 @@ func describe(r io.Reader) Rejection {
 				fallback.replacement = disableReasoning
 				fallback.Hint = "上游要求函数工具调用使用 reasoning_effort=none，请核对模型的工具支持"
 			} else if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {
+				fallback.tryLow = rejectsMinimal(code, normalized)
 				fallback.replacement = "omit"
 			}
 		}
