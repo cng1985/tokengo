@@ -97,3 +97,7 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 - [x] 本人登录会话可开启与清空，拒绝外部用户编号和代理密钥。两位用户和管理员同时调试时内容权限与记录独立。
 - [x] 验证 32 KiB 以上的错误消息、SSE 回包、在途请求失效、时间与容量限制、重启清空及凭证过滤。
 - [x] SDK 按 minimal 不受支持、requested 推理与函数工具冲突、保留 low 省略 temperature 的顺序回放。用户端按请求 ID 筛选，能看到两次上游错误原文。
+
+## 工具调用默认推理强度
+- [x] 明确报告函数工具与指定推理强度冲突时，只移除 reasoning_effort。保持 Chat 路径、工具、消息和其他参数。
+- [x] 覆盖 minimal → low → 省略 temperature → 省略 reasoning_effort，检查响应头、默认值仍冲突时停止、非工具和非 Chat 请求不受影响。

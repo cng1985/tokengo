@@ -12,6 +12,7 @@ import (
 	"testing"
 )
 
+const requestedOnly = `{"error":{"code":null,"message":"On this model, function tools conflict with the requested 'reasoning_effort' in Chat Completions. For reasoning across tool turns, check whether /v1/responses supports your model and settings.","param":"reasoning_effort","type":"invalid_request_error"}}`
 const samplingConflict = `{"error":{"code":null,"message":"On this model, function tools conflict with the default 'reasoning_effort' in Chat Completions. For reasoning across tool turns, check whether /v1/responses supports your model and settings. To use its sampling defaults, omit 'temperature'.","param":"reasoning_effort","type":"invalid_request_error"}}`
 const toolConflict = `{"error":{"code":null,"message":"On this model, function tools conflict with the default 'reasoning_effort' in Chat Completions. To disable reasoning in Chat, set 'reasoning_effort' to 'none'. For reasoning across tool turns, check whether /v1/responses supports your model and settings.","param":"reasoning_effort","type":"invalid_request_error"}}`
 const limitConflict = `{"error":{"code":"unsupported_parameter","message":"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.","param":"max_tokens","type":"invalid_request_error"}}`
@@ -26,6 +27,16 @@ func TestFunctionToolReasoning(t *testing.T) {
 		errors                 []string
 		status, calls          int
 	}{
+		{"default direct", chat, "high", true, []string{requestedOnly}, 200, 2},
+		{"default after low", chat, "minimal", true, []string{minimalRejected, requestedOnly}, 200, 3},
+		{"default after sampling", chat, "minimal", true, []string{minimalRejected, requestedConflict, requestedOnly}, 200, 4},
+		{"default after limit", chat, "minimal", true, []string{limitConflict, minimalRejected, requestedConflict, requestedOnly}, 200, 5},
+		{"default final", chat, "minimal", true, []string{limitConflict, minimalRejected, requestedConflict, requestedOnly, toolConflict}, 400, 5},
+		{"default rejected", chat, "low", true, []string{requestedOnly, requestedOnly}, 400, 2},
+		{"default then none", chat, "low", true, []string{requestedOnly, toolConflict}, 400, 2},
+		{"already default", chat, "", true, []string{requestedOnly}, 400, 1},
+		{"not a tool request", chat, "high", false, []string{requestedOnly}, 400, 1},
+		{"not chat", "/responses", "high", true, []string{requestedOnly}, 400, 1},
 		{"sampling", chat, "", true, []string{samplingConflict}, 200, 2},
 		{"requested after minimal", chat, "minimal", true, []string{minimalRejected, requestedConflict}, 200, 3},
 		{"requested explicit", chat, "low", true, []string{requestedConflict}, 200, 2},
@@ -80,7 +91,7 @@ func TestFunctionToolReasoning(t *testing.T) {
 						want["reasoning_effort"] = "low"
 					case toolConflict:
 						want["reasoning_effort"] = "none"
-					case unsupportedEffort:
+					case unsupportedEffort, requestedOnly:
 						delete(want, "reasoning_effort")
 					}
 				}
@@ -111,6 +122,16 @@ func TestFunctionToolReasoning(t *testing.T) {
 			if (tc.name == "sampling missing" || tc.name == "sampling repeats") && !strings.Contains(reason.Hint, "temperature") {
 				t.Fatal("missing sampling diagnostic")
 			}
+			usedDefault := slices.Contains(tc.errors[:tc.calls-1], requestedOnly)
+			if usedDefault {
+				if wantOmitted != "" {
+					wantOmitted += ", "
+				}
+				wantOmitted += "reasoning_effort"
+				if tc.status == 400 && !strings.Contains(reason.Hint, "默认") {
+					t.Error("missing default diagnostic")
+				}
+			}
 			if res.Header.Get(OmittedHeader) != wantOmitted {
 				t.Fatal("stale omission header")
 			}
@@ -120,6 +141,9 @@ func TestFunctionToolReasoning(t *testing.T) {
 			}
 			if tc.endpoint == chat && tc.tools && tc.effort != "none" && slices.Contains(tc.errors, toolConflict) {
 				wantHeader = "none"
+			}
+			if usedDefault {
+				wantHeader = ""
 			}
 			if res.Header.Get(EffortHeader) != wantHeader {
 				t.Fatal("incorrect effort header")

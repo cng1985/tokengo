@@ -39,6 +39,7 @@ func rejectsMinimal(code, msg string) bool {
 
 const disableReasoning = "disable_reasoning"
 const omitTemperature = "omit_temperature"
+const defaultToolEffort = "default_tool_effort"
 
 // Match the rejected field at the start, not incidental mentions inside
 // a prompt, tool error, or an explanation about a different parameter.
@@ -128,6 +129,9 @@ func describe(r io.Reader) Rejection {
 			} else if toolConflict && strings.Contains(normalized, "set 'reasoning_effort' to 'none'") {
 				fallback.replacement = disableReasoning
 				fallback.Hint = "上游要求函数工具调用使用 reasoning_effort=none，请核对模型的工具支持"
+			} else if toolConflict {
+				fallback.replacement = defaultToolEffort
+				fallback.Hint = "Chat 函数工具与推理强度冲突，请使用模型默认值"
 			} else if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {
 				fallback.tryLow = rejectsMinimal(code, normalized)
 				fallback.replacement = "omit"

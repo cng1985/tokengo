@@ -45,7 +45,7 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 	// An upstream may validate one field per 400. Both token-limit names
 	// share a single correction to prevent oscillation between names.
 	var omitted []string
-	var renamedLimit bool
+	var renamedLimit, usedToolDefault bool
 	var adjustedEffort string
 	for attempt := 0; ; attempt++ {
 		var start time.Time
@@ -87,6 +87,26 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, Rejection{Code: "upstream_not_found"}, nil
 		}
 		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" {
+			if usedToolDefault {
+				reason.Hint = "已省略 reasoning_effort 使用模型默认值，仍有冲突，请核对该模型是否支持 Chat 函数工具"
+				return res, reason, nil
+			}
+			if reason.replacement == defaultToolEffort {
+				if x.Body["reasoning_effort"] == nil {
+					reason.Hint = "当前已使用模型默认推理强度，请核对该模型是否支持 Chat 函数工具"
+					return res, reason, nil
+				}
+				// A limit rename, minimal -> low and temperature removal may
+				// already have consumed all three general compatibility retries.
+				if res.StatusCode != http.StatusBadRequest || ctx.Err() != nil || !hasFunctionTool(x.Body["tools"]) {
+					return res, reason, nil
+				}
+				delete(x.Body, "reasoning_effort")
+				adjustedEffort = ""
+				usedToolDefault = true
+				omitted = append(omitted, reason.Param)
+				continue
+			}
 			if reason.replacement == omitTemperature {
 				if x.Body["temperature"] == nil {
 					reason.Hint = "本次转发未包含 temperature，上游仍报告函数工具与推理冲突，请核对模型的工具能力及 Responses 支持"
