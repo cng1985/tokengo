@@ -49,3 +49,6 @@
 
 ## 最低推理强度兼容
 Chat Completions 自动兼容不支持 minimal 的模型。
+
+## 工具调用默认采样
+兼容 Chat Completions 函数工具冲突时上游指定的默认采样参数。

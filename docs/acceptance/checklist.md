@@ -88,3 +88,7 @@ TestAdminFirstRun、TestAdminExistingAccount、TestAdminFileConflict 验证随�
 - [x] Chat 支持 minimal 时只发送一次。明确拒绝该值后改用 low，保留流式和工具字段。
 - [x] 继续拒绝 low 时停止同类重试。上游明确排除 low 或拒绝整个参数时不盲目尝试 low。
 - [x] 调试记录保留客户端原始值和各次实际转发值。响应头反映最终调整。
+
+## 工具调用默认采样
+- [x] 复现上游标记 reasoning_effort 但明确要求省略 temperature 的错误。只移除 temperature，保留 top_p、推理强度、工具和消息。
+- [x] 验证输出上限、minimal 和采样冲突连续修复，最多四次尝试。检查未传 temperature、非工具请求、重复错误及 Responses 不重试。

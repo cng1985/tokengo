@@ -38,6 +38,7 @@ func rejectsMinimal(code, msg string) bool {
 }
 
 const disableReasoning = "disable_reasoning"
+const omitTemperature = "omit_temperature"
 
 // Match the rejected field at the start, not incidental mentions inside
 // a prompt, tool error, or an explanation about a different parameter.
@@ -118,7 +119,12 @@ func describe(r io.Reader) Rejection {
 		case "", "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "unknown_parameter", "invalid_enum_value", "invalid_parameter", "invalid_parameter_value":
 			normalized := strings.ReplaceAll(msg, `"`, "'")
 			normalized = strings.TrimPrefix(normalized, "on this model, ")
-			if strings.HasPrefix(normalized, "function tools conflict with the default 'reasoning_effort'") && strings.Contains(normalized, "set 'reasoning_effort' to 'none'") {
+			toolConflict := strings.HasPrefix(normalized, "function tools conflict with the default 'reasoning_effort'")
+			if toolConflict && strings.Contains(normalized, "sampling defaults, omit 'temperature'") {
+				// The upstream reports reasoning_effort but asks to change sampling.
+				fallback.replacement = omitTemperature
+				fallback.Hint = "上游要求省略 temperature 并使用模型默认采样参数"
+			} else if toolConflict && strings.Contains(normalized, "set 'reasoning_effort' to 'none'") {
 				fallback.replacement = disableReasoning
 				fallback.Hint = "上游要求函数工具调用使用 reasoning_effort=none，请核对模型的工具支持"
 			} else if strings.EqualFold(strings.TrimSpace(p.Param), param) || effortRejection.MatchString(msg) {
@@ -160,19 +166,11 @@ func (p Rejection) repair(body map[string]json.RawMessage) bool {
 		if json.Unmarshal(value, &effort) == nil && effort == "none" {
 			return false
 		}
-		var tools []struct {
-			Type string `json:"type"`
-		}
-		if json.Unmarshal(body["tools"], &tools) != nil {
+		if !hasFunctionTool(body["tools"]) {
 			return false
 		}
-		for _, tool := range tools {
-			if tool.Type == "function" {
-				body[p.Param] = json.RawMessage(`"none"`)
-				return true
-			}
-		}
-		return false
+		body[p.Param] = json.RawMessage(`"none"`)
+		return true
 	}
 	if !ok {
 		return false
@@ -198,4 +196,19 @@ func (p Rejection) repair(body map[string]json.RawMessage) bool {
 	}
 	delete(body, p.Param)
 	return true
+}
+
+func hasFunctionTool(raw json.RawMessage) bool {
+	var tools []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &tools) != nil {
+		return false
+	}
+	for _, tool := range tools {
+		if tool.Type == "function" {
+			return true
+		}
+	}
+	return false
 }

@@ -7,10 +7,12 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
 
+const samplingConflict = `{"error":{"code":null,"message":"On this model, function tools conflict with the default 'reasoning_effort' in Chat Completions. For reasoning across tool turns, check whether /v1/responses supports your model and settings. To use its sampling defaults, omit 'temperature'.","param":"reasoning_effort","type":"invalid_request_error"}}`
 const toolConflict = `{"error":{"code":null,"message":"On this model, function tools conflict with the default 'reasoning_effort' in Chat Completions. To disable reasoning in Chat, set 'reasoning_effort' to 'none'. For reasoning across tool turns, check whether /v1/responses supports your model and settings.","param":"reasoning_effort","type":"invalid_request_error"}}`
 const limitConflict = `{"error":{"code":"unsupported_parameter","message":"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.","param":"max_tokens","type":"invalid_request_error"}}`
 const unsupportedEffort = `{"error":{"param":"reasoning_effort","code":"unsupported_value"}}`
@@ -23,6 +25,14 @@ func TestFunctionToolReasoning(t *testing.T) {
 		errors                 []string
 		status, calls          int
 	}{
+		{"sampling", chat, "", true, []string{samplingConflict}, 200, 2},
+		{"sampling explicit", chat, "high", true, []string{samplingConflict}, 200, 2},
+		{"sampling chain", chat, "minimal", true, []string{limitConflict, minimalRejected, samplingConflict}, 200, 4},
+		{"sampling after none", chat, "", true, []string{toolConflict, samplingConflict}, 200, 3},
+		{"sampling repeats", chat, "low", true, []string{samplingConflict, samplingConflict}, 400, 2},
+		{"sampling no tools", chat, "high", false, []string{samplingConflict}, 400, 1},
+		{"sampling responses", "/responses", "high", true, []string{samplingConflict}, 400, 1},
+		{"sampling missing", chat, "high", true, []string{samplingConflict}, 400, 1},
 		{"trae", chat, "", true, []string{limitConflict, toolConflict}, 200, 3},
 		{"no effort", chat, "", true, []string{toolConflict}, 200, 2},
 		{"explicit effort", chat, "high", true, []string{toolConflict}, 200, 2},
@@ -38,6 +48,10 @@ func TestFunctionToolReasoning(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var body map[string]json.RawMessage
 			json.Unmarshal([]byte(`{"model":"local","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"hello"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"ok"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"tool_choice":"auto","max_tokens":512}`), &body)
+			if tc.name != "sampling missing" {
+				body["temperature"] = json.RawMessage("0")
+				body["top_p"] = json.RawMessage("0.9")
+			}
 			if !tc.tools {
 				delete(body, "tools")
 			}
@@ -57,6 +71,10 @@ func TestFunctionToolReasoning(t *testing.T) {
 					case limitConflict:
 						want["max_completion_tokens"] = want["max_tokens"]
 						delete(want, "max_tokens")
+					case samplingConflict:
+						delete(want, "temperature")
+					case minimalRejected:
+						want["reasoning_effort"] = "low"
 					case toolConflict:
 						want["reasoning_effort"] = "none"
 					case unsupportedEffort:
@@ -75,7 +93,7 @@ func TestFunctionToolReasoning(t *testing.T) {
 				io.WriteString(w, "data: [DONE]\n\n")
 			}))
 			defer up.Close()
-			res, _, err := Send(t.Context(), up.Client(), Request{BaseURL: up.URL, Endpoint: tc.endpoint, Model: "real", Body: body})
+			res, reason, err := Send(t.Context(), up.Client(), Request{BaseURL: up.URL, Endpoint: tc.endpoint, Model: "real", Body: body})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,10 +101,20 @@ func TestFunctionToolReasoning(t *testing.T) {
 			if int(calls.Load()) != tc.calls || res.StatusCode != tc.status {
 				t.Fatalf("got HTTP %d after %d calls", res.StatusCode, calls.Load())
 			}
-			if res.Header.Get(OmittedHeader) != "" {
+			wantOmitted := ""
+			if tc.calls > 1 && slices.Contains(tc.errors, samplingConflict) {
+				wantOmitted = "temperature"
+			}
+			if (tc.name == "sampling missing" || tc.name == "sampling repeats") && !strings.Contains(reason.Hint, "temperature") {
+				t.Fatal("missing sampling diagnostic")
+			}
+			if res.Header.Get(OmittedHeader) != wantOmitted {
 				t.Fatal("stale omission header")
 			}
 			wantHeader := ""
+			if slices.Contains(tc.errors, minimalRejected) {
+				wantHeader = "low"
+			}
 			if tc.endpoint == chat && tc.tools && tc.effort != "none" && slices.Contains(tc.errors, toolConflict) {
 				wantHeader = "none"
 			}

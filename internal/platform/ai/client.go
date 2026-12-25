@@ -76,15 +76,23 @@ func Send(ctx context.Context, client *http.Client, x Request) (*http.Response, 
 			return res, Rejection{Code: "upstream_not_found"}, nil
 		}
 		if reason.Param == "reasoning_effort" && x.Endpoint == "/chat/completions" {
-			if adjustedEffort == "low" && reason.replacement != disableReasoning {
+			if reason.replacement == omitTemperature {
+				if x.Body["temperature"] == nil {
+					reason.Hint = "本次转发未包含 temperature，上游仍报告函数工具与推理冲突，请核对模型的工具能力及 Responses 支持"
+					return res, reason, nil
+				}
+				if !hasFunctionTool(x.Body["tools"]) {
+					reason.Hint = "本次请求没有函数工具，请核对上游的工具与采样参数要求"
+					return res, reason, nil
+				}
+				reason.Param, reason.replacement = "temperature", "omit"
+			} else if adjustedEffort == "low" && reason.replacement != disableReasoning {
 				reason.Hint = "上游拒绝 minimal 后仍不接受 low，请核对模型支持的推理强度"
 				return res, reason, nil
-			}
-			if adjustedEffort == "none" {
+			} else if adjustedEffort == "none" {
 				reason.Hint = "已按上游要求设置 reasoning_effort=none，仍被拒绝，请核对模型的工具支持"
 				return res, reason, nil
-			}
-			if reason.replacement != disableReasoning && x.Body["reasoning_effort"] == nil {
+			} else if reason.replacement != disableReasoning && x.Body["reasoning_effort"] == nil {
 				reason.Hint = "本次转发未包含 reasoning_effort，上游仍报告此字段，请核对请求调试中的上游响应与模型要求"
 			}
 		}

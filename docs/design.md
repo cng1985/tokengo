@@ -40,3 +40,6 @@ GET /api/admin/debug 查询，POST /api/admin/debug 开启或关闭。复用会�
 
 ## 最低推理强度兼容
 在 Chat HTTP 400 的可选字段修复之前识别 reasoning_effort 的值拒绝。仅当实际转发值为 minimal 且上游未明确排除 low 时尝试 low 一次。响应头标识改写，保持原请求 ID、重试上限与单次计量。
+
+## 工具调用默认采样
+将该类错误的上游参数名与实际需要省略的字段分开处理。优先识别明确的采样提示，沿用四次尝试上限。缺少 temperature 或重复报错时终止，并提示核对 Responses 支持。
